@@ -134,27 +134,33 @@ Scaling from our initial 20-subject pilot (where \texttt{ZeroBulkClifford} led c
 \end{itemize}
 
 \paragraph{Strictly Unseen Subjects: Zero-Shot \& 15-Shot Daily Calibration (Exp.\ 1B).}
-In our 20-subject pilot (\texttt{S001--S015} $\to$ 5 unseen subjects \texttt{S016--S020}), 15-shot adaptation appeared uniquely positive for \texttt{ZeroBulkClifford} ($54.67\% \to 57.33\%$, $+2.67\%$ in $683\text{ ms}$) while learned baselines overfit (\texttt{EEGNet} $-1.67\%$, \texttt{CNN-2D} $-7.33\%$, \texttt{Transformer} $-8.00\%$; Table~\ref{tab:eeg_cal}). However, scaling to the full 80/20 subject split (85 seen training humans $\to$ \textbf{21 strictly unseen humans \texttt{S086--S109}}, 3 seeds) provides a critical scientific correction: \texttt{ZeroBulkClifford}'s \textbf{zero-shot} accuracy rises strongly to \textbf{62.20\%}, but naive 40-step 15-shot AdamW fine-tuning (\texttt{lr}=$5\times 10^{-3}$) shows high inter-subject variance and slightly hurts on average ($62.20\% \to 60.08\%$, $\Delta = -2.11\% \pm 11.91\%$, 9 improved / 12 hurt, paired $t$-test $p = 0.44$, Wilcoxon $p = 0.42$). We therefore treat 15-shot fine-tuning on 15 noisy trials as an open regularization problem rather than a solved advantage, and release the full script (\texttt{scripts/run\_physionet\_109\_benchmark.py}) for paired Head-Only and Full-FT baseline evaluation across all 21 unseen subjects.
+In our 20-subject pilot (\texttt{S001--S015} $\to$ 5 unseen subjects \texttt{S016--S020}), 15-shot adaptation appeared uniquely positive for \texttt{ZeroBulkClifford} ($54.67\% \to 57.33\%$, $+2.67\%$ in $683\text{ ms}$) while learned baselines overfit (\texttt{EEGNet} $-1.67\%$, \texttt{CNN-2D} $-7.33\%$, \texttt{Transformer} $-8.00\%$). However, scaling to the full 80/20 subject split (85 seen training humans $\to$ \textbf{21 strictly unseen humans \texttt{S086--S109}}, 3 seeds; Table~\ref{tab:eeg_cal} and Figure~\ref{fig:physionet109}) provides a critical scientific correction: strong population pretraining raises \textbf{zero-shot} accuracy to \textbf{62.20\%} (\texttt{ZeroBulkClifford}) and \textbf{65.22\%} (\texttt{EEGNet-8,2}), while naive 40-step 15-shot AdamW fine-tuning (\texttt{lr}=$5\times 10^{-3}$) slightly degrades \emph{every} above-chance model with high inter-subject variance---\texttt{ZeroBulkClifford} drops least ($-2.11\% \pm 11.91\%$, $p_t = 0.44$, $9/21$ improved), followed by \texttt{EEGNet (Head-Only)} ($-2.42\% \pm 7.45\%$, $p_t = 0.16$, $7/21$ improved) and \texttt{EEGNet (Full FT)} ($-3.62\% \pm 9.03\%$, $p_t = 0.088$, $8/21$ improved), while \texttt{CNN-2D} and \texttt{Transformer} remain near 50\% chance. We therefore treat ultra-low-shot EEG recalibration as an open regularization problem rather than a solved advantage.
 
 \begin{table}[t]
 \centering
-\caption{Unseen-subject zero-shot and 15-shot calibration audit. The 5-subject pilot (\texttt{S016--S020}) suggested a $+2.67\%$ gain, but scaling to 21 unseen humans (\texttt{S086--S109}) raises zero-shot accuracy to $62.20\%$ while exposing high variance ($p = 0.44$) under unregularized 15-shot fine-tuning.}
+\caption{Full unseen-subject audit (85 training humans $\to$ \textbf{21 strictly unseen humans \texttt{S086--S109}}, 3 seeds). Every above-chance decoder degrades slightly under unregularized 15-shot AdamW, with \texttt{ZeroBulkClifford} showing the smallest drop ($-2.11\%$ vs.\ \texttt{EEGNet Full FT} $-3.62\%$).}
 \label{tab:eeg_cal}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lcccc@{}}
 \toprule
-\textbf{Model / Split} & \textbf{Zero-Shot} & \textbf{15-Shot Cal} & \textbf{Gain ($\Delta$)} & \textbf{Cal Time} \\
+\textbf{Model ($N=21$ Unseen Humans)} & \textbf{Zero-Shot} & \textbf{15-Shot Cal} & \textbf{Gain ($\Delta$)} & \textbf{Cal Time} \\
 \midrule
-\textbf{ZeroBulkClifford ($N=21$ unseen)} & \textbf{62.20\%} & 60.08\% & $-2.11 \pm 11.9\%$ & 3,243 ms \\
-\midrule
-ZeroBulkClifford (5-subj pilot) & 54.67\% & 57.33\% & $+2.67\%$ & 682.6 ms \\
-EEGNet-8,2 (5-subj pilot) & 57.00\% & 55.33\% & $-1.67\%$ & 3,792.1 ms \\
-CNN-2D 144K (5-subj pilot) & 55.33\% & 48.00\% & $-7.33\%$ & 2,257.3 ms \\
-Transformer 85K (5-subj pilot) & 52.67\% & 44.67\% & $-8.00\%$ & 2,986.8 ms \\
+\textbf{ZeroBulkClifford (0-Bulk)} & 62.20\% & 60.08\% & \textbf{$-2.11 \pm 11.9\%$} & 3,243 ms \\
+EEGNet-8,2 (Head-Only Frozen) & \textbf{65.22\%} & \textbf{62.80\%} & $-2.42 \pm 7.5\%$ & \textbf{1,640 ms} \\
+EEGNet-8,2 (Full Fine-Tune) & \textbf{65.22\%} & 61.61\% & $-3.62 \pm 9.0\%$ & 5,464 ms \\
+CNN-2D (144K) & 48.84\% & 50.39\% & $+1.56 \pm 9.3\%$ & 2,361 ms \\
+Transformer (85K) & 48.78\% & 51.25\% & $+2.47 \pm 7.8\%$ & 1,892 ms \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.96\textwidth]{physionet_109_summary.png}
+  \caption{Full-corpus PhysioNet EEGMMIDB benchmark (106 valid 160~Hz humans, 4,768 trials, 3 seeds): (A) clean Run-12 vs.\ hardware cap-drift accuracy (1-cell shift + 12\% dead electrodes), where $0$-bulk \texttt{ZeroBulkClifford} wins drift decisively ($62.43\%$ vs.\ \texttt{EEGNet-8,2} $57.55\%$, $p = 2.9\times 10^{-7}$); (B) zero-shot vs.\ 15-shot calibration across 21 strictly unseen humans (\texttt{S086--S109}); (C) subject-level 15-shot gain distributions.}
+  \label{fig:physionet109}
+\end{figure*}
 
 \begin{figure*}[t]
   \centering
