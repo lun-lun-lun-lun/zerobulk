@@ -1,5 +1,8 @@
 # ZeroBulk: Zero-Bulk-Parameter Physics Cores for Real-Time Sensing, Biocomputing & World Models
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25520011.svg)](https://doi.org/10.5281/zenodo.25520011)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 **ZeroBulk** is an open-source research library built on one simple physical principle: **don't waste parameters, training data, or battery life forcing a neural network to re-learn universal space-time physics from scratch.**
 
 Instead, split the architecture in two:
@@ -107,4 +110,21 @@ python -u scripts/run_multidomain_benchmarks.py
 # 4. Run the Semi-Lagrangian JEPA World Model showdown & 3-seed surgical ablation
 python -u scripts/run_jepa_advect_showdown.py
 python -u scripts/run_jepa_ablation_study.py
+```
+
+## Citation
+
+If you use ZeroBulk or its benchmarks in your research, please cite:
+
+```bibtex
+@software{lewis2026zerobulk,
+  author       = {Lewis, Laeron},
+  title        = {{ZeroBulk: Zero-Bulk-Parameter Physics Cores for Real-Time Sensing, Biocomputing, and JEPA World Models}},
+  year         = {2026},
+  month        = dec,
+  publisher    = {Zenodo},
+  version      = {v0.1.2},
+  doi          = {10.5281/zenodo.25520011},
+  url          = {https://doi.org/10.5281/zenodo.25520011}
+}
 ```
