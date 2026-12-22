@@ -59,6 +59,8 @@ Extending ZeroBulk from sensing and forward dynamics into **optimal planning & c
 
 Full controlled reports: [`docs/NEUROCLIFFORD_AB_REPORT.md`](docs/NEUROCLIFFORD_AB_REPORT.md), [`docs/MULTIDOMAIN_BENCHMARK_REPORT.md`](docs/MULTIDOMAIN_BENCHMARK_REPORT.md), and full 106-subject PhysioNet audit in [`results/physionet_109_results.json`](results/physionet_109_results.json).
 
+![Full 106-Subject PhysioNet EEG Benchmark](results/physionet_109_summary.png)
+
 ![ZeroBulk Multi-Domain Summary](results/multidomain_summary.png)
 
 | Domain | Real Data / Physics Engine | ZeroBulk (`0` Bulk) | Baseline | Streaming CPU |
