@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use ZeroBulk or its benchmark suites, please cite it as below."
+type: software
+title: "ZeroBulk: Zero-Bulk-Parameter Physics Cores for Real-Time Sensing, Biocomputing, and JEPA World Models"
+authors:
+  - family-names: "Lewis"
+    given-names: "Laeron"
+    affiliation: "Queen's University"
+    orcid: "https://orcid.org/0009-0004-5418-4965"
+repository-code: "https://github.com/lun-lun-lun-lun/zerobulk"
+url: "https://github.com/lun-lun-lun-lun/zerobulk"
+license: "MIT"
+version: "0.1.1"
+date-released: "2026-12-22"
+keywords:
+  - "zero-bulk neural networks"
+  - "Clifford algebra"
+  - "Dirac wave equation"
+  - "brain-computer interface"
+  - "EEG"
+  - "JEPA"
+  - "world models"
+  - "semi-Lagrangian advection"
+  - "neuromorphic computing"
+  - "physics-informed machine learning"

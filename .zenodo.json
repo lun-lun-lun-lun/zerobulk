@@ -1,0 +1,25 @@
+{
+  "title": "ZeroBulk: Zero-Bulk-Parameter Physics Cores for Real-Time Sensing, Biocomputing, and JEPA World Models",
+  "description": "Open-source research library and reproducible multi-domain benchmark suite implementing zero-bulk-parameter physical propagators (2+1D/1+1D Clifford-Dirac waves, parabolic cable diffusion, and 2nd-order BFECC semi-Lagrangian advection with Lucas-Kanade optical flow) paired with compact KB-scale learned boundaries. Includes controlled A/B studies on real 64-channel human EEG (PhysioNet EEGMMIDB), real 8-channel forearm EMG (UCI #481), 10 physical/biological wave domains, Int16 Q3.12 fixed-point and event-driven AER neuromorphic kernels, symbolic D4 filter collapse audits, and zero-spatial-bulk JEPA world models.",
+  "upload_type": "software",
+  "license": "MIT",
+  "creators": [
+    {
+      "name": "Lewis, Laeron",
+      "affiliation": "Queen's University",
+      "orcid": "0009-0004-5418-4965"
+    }
+  ],
+  "keywords": [
+    "zero-bulk neural networks",
+    "Clifford algebra",
+    "Dirac wave equation",
+    "brain-computer interface",
+    "EEG",
+    "JEPA",
+    "world models",
+    "semi-Lagrangian advection",
+    "neuromorphic computing",
+    "symbolic weight collapse"
+  ]
+}
