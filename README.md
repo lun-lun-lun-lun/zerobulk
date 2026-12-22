@@ -1,6 +1,6 @@
 # ZeroBulk: Zero-Bulk-Parameter Physics Cores for Real-Time Sensing, Biocomputing & World Models
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25520011.svg)](https://doi.org/10.5281/zenodo.25520011)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25522843.svg)](https://doi.org/10.5281/zenodo.25522843)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **ZeroBulk** is an open-source research library built on one simple physical principle: **don't waste parameters, training data, or battery life forcing a neural network to re-learn universal space-time physics from scratch.**
@@ -128,8 +128,8 @@ If you use ZeroBulk or its benchmarks in your research, please cite:
   year         = {2026},
   month        = dec,
   publisher    = {Zenodo},
-  version      = {v0.1.2},
-  doi          = {10.5281/zenodo.25520011},
-  url          = {https://doi.org/10.5281/zenodo.25520011}
+  version      = {v0.1.3},
+  doi          = {10.5281/zenodo.25522843},
+  url          = {https://doi.org/10.5281/zenodo.25522843}
 }
 ```

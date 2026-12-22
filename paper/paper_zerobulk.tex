@@ -21,7 +21,7 @@
   Queen's University, Kingston, ON, Canada\\
   ORCID: \href{https://orcid.org/0009-0004-5418-4965}{\texttt{0009-0004-5418-4965}}\\
   Code \& Data: \href{https://github.com/lun-lun-lun-lun/zerobulk}{\texttt{github.com/lun-lun-lun-lun/zerobulk}} \;|\;
-  DOI: \href{https://doi.org/10.5281/zenodo.25520011}{\texttt{10.5281/zenodo.25520011}}
+  DOI: \href{https://doi.org/10.5281/zenodo.25522843}{\texttt{10.5281/zenodo.25522843}}
 }
 
 \date{December 22, 2026}
@@ -51,7 +51,7 @@ Physical and cortical media do not change their governing propagation laws betwe
   \item On \textbf{real 64-channel human EEG} (PhysioNet EEGMMIDB) and \textbf{real 8-channel human EMG} (UCI~\#481), we demonstrate higher temporal generalization than \texttt{EEGNet-8,2} at $2.3\times$ fewer parameters, unique positive 15-shot unseen-subject calibration, and exact 1-electrode armband rotation invariance (Section~\ref{sec:biosignals}).
   \item Through a \textbf{symbolic weight-inspection collapse audit} on 2D FitzHugh--Nagumo MEA tissue, we provide direct empirical evidence that unconstrained learned $3\times 3$ PDE forecasting kernels collapse zero-shot to a 3-parameter $D_4$-isotropic stencil with zero accuracy loss ($r = 0.9921 \to 0.9921$; Section~\ref{sec:mea}).
   \item We benchmark ZeroBulk head-to-head against CNN baselines across \textbf{10 physical and biological domains} and validate hardware deployability via a $<150\ \mu$s CPU kernel, a \texttt{12.05 KB} SRAM \texttt{Int16} Q3.12 fixed-point core ($r = 0.999998$), and an event-driven AER spiking core ($72.8\%$ MAC reduction; Sections~\ref{sec:multidomain}--\ref{sec:hardware}).
-  \item To counter unsubstantiated claims around physics-only networks, we explicitly report negative results and failure boundaries (Section~\ref{sec:limitations}). All code, tests (14/14 passing), and JSON logs are released under the MIT license.\footnote{\url{https://github.com/lun-lun-lun-lun/zerobulk}; archival DOI: \url{https://doi.org/10.5281/zenodo.25520011}.}
+  \item To counter unsubstantiated claims around physics-only networks, we explicitly report negative results and failure boundaries (Section~\ref{sec:limitations}). All code, tests (14/14 passing), and JSON logs are released under the MIT license.\footnote{\url{https://github.com/lun-lun-lun-lun/zerobulk}; archival DOI: \url{https://doi.org/10.5281/zenodo.25522843}.}
 \end{itemize}
 
 \section{Mathematical Formulation}
@@ -257,7 +257,7 @@ We emphasize three concrete limitations to delineate where ZeroBulk should and s
 \begin{enumerate}
   \item \textbf{Strongly Nonlinear \& High-SNR Synthetic Regimes:} When clean, abundant training data are governed by strong local nonlinearities (e.g., cubic FitzHugh--Nagumo refractoriness), a $79\text{K}$-parameter \texttt{CNN-2D} still outperforms a fixed linear wave bulk ($100\%$ vs.\ $87.0\%$ on clean MEA classification; MSE $0.0035$ vs.\ $0.0225$ on forecasting).
   \item \textbf{Unmasked Dead-Electrode AGC Noise:} Under 6-hour MEA drift, per-channel AGC amplified dead electrodes to unit-variance white noise, degrading linear spatial differences ($28.0\%$ zero-shot). Production neurotech pipelines must gate AGC using real-time electrode impedance masks before feeding a $0$-parameter PDE bulk.
-  \item \textbf{Dataset Scale \& Beyond Waves:} Our real EEG evaluation spans 20 subjects (900 trials); scaling to all 109 PhysioNet subjects and BCI Competition IV-2a is immediate follow-up work. Finally, hyperbolic wave bulks fail on rigid-body object motion (dispersing solid objects into rings); in our companion release (\texttt{zerobulk v0.1.2}), matching the $0$-parameter bulk to the true transport operator via \textbf{2nd-order BFECC semi-Lagrangian advection} and $0$-parameter Lucas--Kanade optical flow resolves this limitation for JEPA world models.
+  \item \textbf{Dataset Scale \& Beyond Waves:} Our real EEG evaluation spans 20 subjects (900 trials); scaling to all 109 PhysioNet subjects and BCI Competition IV-2a is immediate follow-up work. Finally, hyperbolic wave bulks fail on rigid-body object motion (dispersing solid objects into rings); in our companion release (\texttt{zerobulk v0.1.3}), matching the $0$-parameter bulk to the true transport operator via \textbf{2nd-order BFECC semi-Lagrangian advection} and $0$-parameter Lucas--Kanade optical flow resolves this limitation for JEPA world models.
 \end{enumerate}
 
 \section{Conclusion}
