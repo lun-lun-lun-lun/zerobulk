@@ -1,4 +1,4 @@
-# ZeroBulk: Zero-Bulk-Parameter Physics Cores for Real-Time Sensing, Biocomputing & World Models
+# ZeroBulk: Zero-Bulk-Parameter Physics Cores for Real-Time Sensing, JEPA World Models & Optimal Planning
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25522843.svg)](https://doi.org/10.5281/zenodo.25522843)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -6,8 +6,8 @@
 **ZeroBulk** is an open-source research library built on one simple physical principle: **don't waste parameters, training data, or battery life forcing a neural network to re-learn universal space-time physics from scratch.**
 
 Instead, split the architecture in two:
-1. **The Bulk (`0` learned spatial parameters):** Hard-code the canonical mathematical generator of the domain's governing physics—**Clifford–Dirac waves**, **parabolic cable diffusion**, or **2nd-order BFECC semi-Lagrangian advection**. It never forgets, cannot overfit, and generalizes zero-shot across grid sizes.
-2. **The Boundary (`~690–4,800` learned parameters, `1.3–9.3 KB` in `fp16`):** Train *only* a tiny task-, collision-, or patient-specific adapter at the boundary—calibrating in milliseconds on scarce data and streaming at microsecond latencies on bare CPU / int16 silicon.
+1. **The Bulk (`0` learned spatial parameters):** Hard-code the canonical mathematical generator of the domain's governing physics—**Clifford–Dirac waves**, **parabolic cable diffusion**, **2nd-order BFECC semi-Lagrangian advection + $SE(2)$ rigid-body torque**, or **Randers–Finsler Hamilton–Jacobi optimal planning** with an exact $O(N)$ topological implicit adjoint. It never forgets, cannot overfit, and generalizes zero-shot across grid sizes.
+2. **The Boundary (`~690–6,100` learned parameters, `1.3–12.0 KB` in `fp16`):** Train *only* a tiny task-, collision-, or patient-specific adapter at the boundary—calibrating in milliseconds on scarce data and streaming at microsecond-to-millisecond latencies on bare CPU / int16 silicon.
 
 ---
 
@@ -35,15 +35,35 @@ Combining **0-param Multi-Field BFECC Clamped Advection** (moving bodies) + **0-
 
 ---
 
-## Pillar 2: Real-Time Wave, Cable-PDE & Neuromorphic Sensing (10 High-Impact Domains)
+## Pillar 2: Zero-Spatial-Bulk Randers–Finsler Hamilton–Jacobi Planning (`ZeroBulk-HJ`)
 
-Full controlled reports: [`docs/NEUROCLIFFORD_AB_REPORT.md`](docs/NEUROCLIFFORD_AB_REPORT.md) & [`docs/MULTIDOMAIN_BENCHMARK_REPORT.md`](docs/MULTIDOMAIN_BENCHMARK_REPORT.md).
+Full 5-pillar controlled A/B report: [`docs/HJ_ZEROBULK_AB_REPORT.md`](docs/HJ_ZEROBULK_AB_REPORT.md).
+
+Extending ZeroBulk from sensing and forward dynamics into **optimal planning & control**, [`zerobulk/core/hj_solver.py`](zerobulk/core/hj_solver.py) pairs a `0`-parameter **Randers–Finsler Hamilton–Jacobi PDE Bulk** ($\|\nabla T(\mathbf{x})\| - \boldsymbol{\beta}(\mathbf{x})\cdot\nabla T(\mathbf{x}) = s(\mathbf{x})$) and an **exact $O(N)$ single-pass topological implicit adjoint** (zero BPTT, $O(1)$ memory, `torch.autograd.gradcheck`-verified) with a `1×1` pointwise boundary (`1.7K–2.2K` params = `3.2–4.4 KB fp16`, **`0` learned spatial parameters**):
+
+![ZeroBulk-HJ 5-Pillar Summary](results/hj_zerobulk/hj_zerobulk_summary.png)
+
+| Benchmark Pillar (Zero Cost-Map Labels) | ZeroBulk-HJ (`0` Spatial Bulk) | Best Learned-Bulk Baseline | Key Result |
+| :--- | :---: | :---: | :--- |
+| **Anisotropic Wind + Elevation** ($d(A,B)\neq d(B,A)$) | **`79.7%`** ID / **`78.1%`** `32²` / **`55.0%`** `64²` (`2.2K`p) | `Neural-A*` (`44K`): `18.8%` / `31.2%` / `15.0%` | **`4.2×` ID, `3.7×` OOD**; recovers hidden drift `cos = 0.66→0.84` |
+| **Low-Data 20-Map Textured Terrain** (Equal-Mean RGB) | **`54.7%`** ID (`ρ=0.865`) / **`30.0%`** `64²` (`1.8K`p) | `Neural-A*` (`44K`): `34.4%` (`ρ=0.612`) / `20.0%` | **`24×` smaller**, beats `Neural-A*`, crushes `VIN`/`GPPN`/`ViT` (`0–1.6%`) |
+| **8-Shot Winter/Night + 12% Dead Pixels** | **`17.9%`** Opt5 (`47.8%` gap, `32²` `ρ=0.608`, `952 ms`) | `Neural-A*`: `12.5%` (`73.8%` gap, `ρ=0.315`, `1.4s`) | Better OOD transfer & faster adaptation under harsh drift |
+| **Unified `0`-Param `Advect + HJ` Moving Hazards** | **`76.0%`** `16²` (`4` haz) / **`88.0%`** `24²` (`9` haz) (**`0` params!**) | `Reactive APF`: `52%` (`48%` crash); `MPC-CEM`: `32%` | **`4×` fewer collisions** than APF, **`2.75×` higher success** than CEM |
+| **Non-Markov Key–Door (`2`-Sheet Fiber Bundle)** | **`98.3%`** ID / **`70.0%`** `32²` / **`33.3%`** `64²` (`0%` crash, `1.7K`p) | `GPPN` (`38K`): `31.7%` / `27.5%` / `0.0%` (`67%` crash) | Lifts single-sheet `0%` honest failure to `98.3%` with `0` spatial params |
+
+*(Honest boundary condition: on abundant `80`-map isotropic textured terrain at `64×64`/`96×96`, `43.7K` `Neural-A*` outperforms fixed `3×3` invariants `45%/25%` vs `20%/0%` by sharpening 1-pixel cliff boundaries, despite `ZeroBulk-HJ` achieving the #1 hidden cost correlation `ρ = 0.897`.)*
+
+---
+
+## Pillar 3: Real-Time Wave, Cable-PDE & Neuromorphic Sensing (10 High-Impact Domains)
+
+Full controlled reports: [`docs/NEUROCLIFFORD_AB_REPORT.md`](docs/NEUROCLIFFORD_AB_REPORT.md), [`docs/MULTIDOMAIN_BENCHMARK_REPORT.md`](docs/MULTIDOMAIN_BENCHMARK_REPORT.md), and full 106-subject PhysioNet audit in [`results/physionet_109_results.json`](results/physionet_109_results.json).
 
 ![ZeroBulk Multi-Domain Summary](results/multidomain_summary.png)
 
 | Domain | Real Data / Physics Engine | ZeroBulk (`0` Bulk) | Baseline | Streaming CPU |
 | :--- | :--- | :---: | :---: | :---: |
-| **Neurotech (EEG BCI)** | **Real** PhysioNet 64-ch Motor Imagery (20 subj, 900 trials) | **`63.2%`** (`1.8 KB`; 15-shot **`+2.7%`**) | `EEGNet-8,2`: `60.2%` (`4.1 KB`; `-1.7%`) | **`123 µs`** |
+| **Neurotech (EEG BCI)** | **Real Full PhysioNet** 64-ch (**106 humans, 4,768 trials**, 3 seeds) | `66.8%` Clean / **`62.4%` Cap-Drift** (`1.79 KB`, $p=2.9\times 10^{-7}$) | `EEGNet-8,2`: **`70.7%`** Clean / `57.6%` Drift (`4.07 KB`) | **`123 µs`** |
 | **Biocomputing (2D MEA)** | `16×16` FitzHugh–Nagumo Cortical Tissue (V2 `+div(s·v)`) | **`87.0%`** Cls / `r=0.972` Fcst (`1.2–3.6 KB`) | `CNN-2D`: `100%` / `r=0.995` (`154 KB`) | **`147 µs`** |
 | **Prosthetic EMG** | **Real** UCI #481 8-ch Myo Armband (6 gestures, unseen subj) | **`77.0%`** (`4.0 KB`) | `CNN-1D`: `81.0%` (`66.4 KB`, 16.6× bigger) | **`120 µs`** |
 | **Robotic Tactile Skin** | `16×16` 3-Axis Elastomer Slip & CW/CCW Chirality | **`100.0%`** Clean & Shift (`3.6 KB`) | `CNN-2D`: `100.0%` (`95.3 KB`, 26.7× bigger) | **`263 µs`** |
@@ -62,7 +82,8 @@ Full controlled reports: [`docs/NEUROCLIFFORD_AB_REPORT.md`](docs/NEUROCLIFFORD_
 ```text
 zerobulk/
   core/
-    advection_2d.py        # 0-bulk BFECC Semi-Lagrangian Advection + Lucas-Kanade JEPA core
+    advection_2d.py        # 0-bulk BFECC Semi-Lagrangian Advection + Lucas-Kanade + SE(2) Torque JEPA
+    hj_solver.py           # 0-bulk Randers-Finsler HJ PDE + exact O(N) implicit adjoint + 2-sheet & 2+1D spacetime HJ
     clifford_2d.py         # 0-bulk 2+1D Clifford-Dirac wave core, impedance inpaint, NumPy kernel
     clifford_1d.py         # 0-bulk 1+1D linear/ring & complex I/Q Clifford core + ToF gates
     neuromorphic.py        # Int16 Q3.12 fixed-point core, AER event-driven core, Cable-PDE surrogate
@@ -72,6 +93,7 @@ zerobulk/
   domains/
     world_model_physics.py # Continuous 2D controlled elastic multi-body + collision-ripple engine
     pusht_env.py           # Official gym-pusht (pymunk) 64x64 RGB dataset & Chroma-PatchAE JEPA wrapper
+    hj_envs.py             # 5-pillar textured, anisotropic wind/slope, Winter shift, moving-hazard & Key-Door envs
     emg_prosthetics.py     # Real UCI #481 8-ch forearm EMG armband loader
     tactile_skin.py        # 16x16 3-axis elastomer tactile slip & rotational chirality
     wave_imaging.py        # 2D acoustic FDTD handheld 16-element ultrasound probe
@@ -82,10 +104,12 @@ zerobulk/
   models/
     clifford_pde.py        # Neurotech A/B baselines (EEGNet, CNN, Transformer, LoopedConv)
     jepa_baselines.py      # JEPA A/B baselines (ViT_JEPA, ConvResNet_JEPA, LeHami_JEPA)
+    hj_planners.py         # ZeroBulk-HJ, 2-Sheet HJ & Neural-A*/VIN/GPPN/Highway-VIN/ViT baselines
   analysis/
     symbolic_collapse.py   # D4 & Clifford-Dirac basis R^2 zero-shot weight collapse audit
 scripts/
   run_neuroclifford_study.py
+  run_physionet_109_benchmark.py
   run_mea_v2_ablation.py
   run_multidomain_benchmarks.py
   run_jepa_zerobulk_study.py
@@ -93,29 +117,33 @@ scripts/
   run_jepa_ablation_study.py
   run_pusht_jepa_showdown.py
   run_pusht_v2_showdown.py
+  run_hj_zerobulk_study.py
 tests/
   test_zerobulk.py
   test_multidomain.py
   test_advection_jepa.py
   test_pusht_jepa.py
+  test_hj_zerobulk.py
 ```
 
 ## Quickstart
 
 ```bash
-# 1. Run all 16 unit tests (Wave, Cable, Int16, Event-Driven, BFECC, Lucas-Kanade, SE(2) Torque, PushT)
+# 1. Run all unit tests (Wave, Cable, Int16, AER, BFECC, Lucas-Kanade, SE(2) Torque, PushT, Randers-Finsler HJ gradcheck)
 pytest -v tests/
 
-# 2. Run real 64-ch EEG + 2D MEA neurotech suite (auto-downloads PhysioNet EEGMMIDB)
+# 2. Run full 109-subject PhysioNet EEG benchmark (auto-downloads EDF files) & 2D MEA suite
+python -u scripts/run_physionet_109_benchmark.py
 python -u scripts/run_neuroclifford_study.py
 
 # 3. Run the 8-domain physical & neuromorphic suite (auto-downloads real UCI #481 EMG)
 python -u scripts/run_multidomain_benchmarks.py
 
-# 4. Run the Semi-Lagrangian JEPA World Model showdown, 3-seed ablation & PushT V2 SE(2) showdown
+# 4. Run the Semi-Lagrangian JEPA World Model, PushT V2 SE(2), and 5-Pillar ZeroBulk-HJ studies
 python -u scripts/run_jepa_advect_showdown.py
 python -u scripts/run_jepa_ablation_study.py
 python -u scripts/run_pusht_v2_showdown.py
+python -u scripts/run_hj_zerobulk_study.py
 ```
 
 ## Citation
@@ -125,11 +153,11 @@ If you use ZeroBulk or its benchmarks in your research, please cite:
 ```bibtex
 @software{lewis2026zerobulk,
   author       = {Lewis, Laeron},
-  title        = {{ZeroBulk: Zero-Bulk-Parameter Physics Cores for Real-Time Sensing, Biocomputing, and JEPA World Models}},
+  title        = {{ZeroBulk: Zero-Bulk-Parameter Physics Cores for Real-Time Sensing, JEPA World Models, and Hamilton-Jacobi Planning}},
   year         = {2026},
   month        = dec,
   publisher    = {Zenodo},
-  version      = {v0.1.3},
+  version      = {v0.1.5},
   doi          = {10.5281/zenodo.25522843},
   url          = {https://doi.org/10.5281/zenodo.25522843}
 }

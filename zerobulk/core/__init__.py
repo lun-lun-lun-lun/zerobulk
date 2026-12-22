@@ -1,4 +1,4 @@
-"""Core 0-Bulk-Parameter Physics Engines (Wave, Diffusion/Cable, and Semi-Lagrangian Advection)."""
+"""Core 0-Bulk-Parameter Physics Engines (Wave, Diffusion/Cable, Semi-Lagrangian Advection, and Randers-Finsler HJ)."""
 
 from zerobulk.core.advection_2d import (
     AdvectJEPAWorldModel,
@@ -22,6 +22,14 @@ from zerobulk.core.clifford_2d import (
     ZeroBulk2DNumPyKernel,
     ZeroBulk2DRegressor,
     impedance_gated_mask_and_inpaint,
+)
+from zerobulk.core.hj_solver import (
+    RandersFinslerHJLayer,
+    SensoryInvariantBank0Param,
+    randers_finsler_edge_costs,
+    solve_randers_finsler_hj,
+    solve_spacetime_hj,
+    solve_two_sheet_hj,
 )
 from zerobulk.core.neuromorphic import (
     EventDrivenCliffordSpikingCore,
@@ -52,4 +60,10 @@ __all__ = [
     "ZeroBulkAdvectJEPAPredictor",
     "ZeroBulkRigidSE2JEPAPredictor",
     "AdvectJEPAWorldModel",
+    "SensoryInvariantBank0Param",
+    "RandersFinslerHJLayer",
+    "solve_randers_finsler_hj",
+    "solve_two_sheet_hj",
+    "solve_spacetime_hj",
+    "randers_finsler_edge_costs",
 ]

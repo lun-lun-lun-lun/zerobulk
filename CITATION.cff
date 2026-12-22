@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use ZeroBulk or its benchmark suites, please cite it as below."
 type: software
-title: "ZeroBulk: Zero-Bulk-Parameter Physics Cores for Real-Time Sensing, Biocomputing, and JEPA World Models"
+title: "ZeroBulk: Zero-Bulk-Parameter Physics Cores for Real-Time Sensing, JEPA World Models, and Hamilton-Jacobi Planning"
 authors:
   - family-names: "Lewis"
     given-names: "Laeron"
@@ -10,7 +10,7 @@ authors:
 repository-code: "https://github.com/lun-lun-lun-lun/zerobulk"
 url: "https://github.com/lun-lun-lun-lun/zerobulk"
 license: "MIT"
-version: "0.1.4"
+version: "0.1.5"
 doi: "10.5281/zenodo.25522843"
 date-released: "2026-12-22"
 keywords:
@@ -22,5 +22,7 @@ keywords:
   - "JEPA"
   - "world models"
   - "semi-Lagrangian advection"
+  - "Hamilton-Jacobi planning"
+  - "Randers-Finsler metric"
   - "neuromorphic computing"
   - "physics-informed machine learning"

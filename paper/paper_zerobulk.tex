@@ -30,7 +30,7 @@
 \maketitle
 
 \begin{abstract}
-Real-time biosignal decoding and physical sensor-array inference face a persistent trilemma: deep spatiotemporal models overfit severely on scarce, noisy data, degrade under sensor shift or daily biological drift, and exceed the sub-millisecond latency and kilobyte memory budgets of implantable or wearable edge silicon. We introduce \textbf{ZeroBulk}, an architectural principle that separates universal spatiotemporal propagation from task-specific readout: the entire spatiotemporal \emph{bulk} contains \textbf{zero learned parameters} and instead integrates the canonical physical generator of the sensing medium---a CFL-stable symplectic 2+1D/1+1D Clifford--Dirac wave propagator $\mathcal{D} = e_1\partial_x + e_2\partial_y$ or parabolic cable-PDE operator---while only a compact kilobyte-scale \emph{boundary} readout ($1.1\text{--}7.1\text{ KB}$ in \texttt{fp16}) is trained. Across real 64-channel human motor-imagery EEG (PhysioNet EEGMMIDB, 20 subjects, 900 trials), \texttt{ZeroBulkClifford} ($0$ bulk, $914$ boundary parameters $= 1.79\text{ KB}$) achieves \textbf{63.22\% $\pm$ 1.10\%} on strictly held-out Run~12---outperforming \texttt{EEGNet-8,2} (60.22\%), \texttt{Transformer} (50.11\%), and \texttt{CNN-2D} (49.44\%) while training $9\times$ faster---and is the \emph{only} evaluated architecture to achieve positive accuracy gain under 15-shot calibration on strictly unseen subjects (\textbf{+2.67\%} in \textbf{683 ms}, versus negative overfitting for every learned-bulk baseline). Stripping framework dispatch into a contiguous NumPy CPU kernel yields \textbf{123.0 $\mu$s/frame (8.1 kHz)} on 64-channel EEG and \textbf{146.7 $\mu$s/frame (6.8 kHz)} on 256-electrode microelectrode arrays (MEA). A post-hoc symbolic weight-collapse audit on trained unconstrained 3$\times$3 PDE forecasting filters confirms that zero-shot projection onto a 3-DoF $D_4$-isotropic stencil preserves exact forecasting correlation ($r = 0.9921 \to 0.9921$, $\Delta = 0.0000$). Extending the framework across 10 physical and biological wave domains---including real 8-channel forearm EMG (UCI~\#481), tactile skins, RF phased-array radar, portable ultrasound ($R^2 = 0.780$ vs.\ CNN $0.566$), elastic seismology, active 16-compartment Hodgkin--Huxley dendrites ($9.1\times$ faster than exact ODE integration), cardiac rotors, and tokamak MHD---achieves $10\times\text{--}33\times$ smaller models and $<225\ \mu$s CPU step latency across every streaming domain. Finally, a branchless \texttt{Int16} Q3.12 fixed-point core matches \texttt{fp32} to $r = 0.999998$ inside \textbf{12.05 KB SRAM}, while an event-driven Address-Event Representation (AER) spiking core skips \textbf{72.8\%} of multiply-accumulate operations. We also document explicit failure modes where learned nonlinear bulk filters retain a clear advantage.
+Real-time biosignal decoding and physical sensor-array inference face a persistent trilemma: deep spatiotemporal models overfit on scarce, noisy data, degrade sharply under sensor shift or daily biological drift, and exceed the sub-millisecond latency and kilobyte memory budgets of implantable or wearable edge silicon. We introduce \textbf{ZeroBulk}, an architectural principle that separates universal spatiotemporal propagation from task-specific readout: the entire spatiotemporal \emph{bulk} contains \textbf{zero learned parameters} and instead integrates the canonical physical generator of the sensing medium---a CFL-stable symplectic 2+1D/1+1D Clifford--Dirac wave propagator $\mathcal{D} = e_1\partial_x + e_2\partial_y$ or parabolic cable-PDE operator---while only a compact kilobyte-scale \emph{boundary} readout ($1.1\text{--}7.1\text{ KB}$ in \texttt{fp16}) is trained. Across the \textbf{full PhysioNet EEGMMIDB corpus} (106 valid 160~Hz human subjects, 4,768 imagined motor-imagery trials, 3 seeds; 3 non-160~Hz subjects transparently excluded), \texttt{ZeroBulkClifford} ($0$ bulk, $914$ boundary parameters $= 1.79\text{ KB}$) exposes a sharp accuracy--robustness trade-off: on strictly clean held-out Run~12, \texttt{EEGNet-8,2} leads (\textbf{70.67\%} vs.\ 66.81\%, $p = 1.5\times 10^{-6}$), while \texttt{ZeroBulkClifford} beats \texttt{CSP+LDA} (64.34\%, $p = 0.0016$), \texttt{CNN-2D} (50.10\%), and \texttt{Transformer} (49.58\%) and trains $3.3\times$ faster ($10.8\times$ head-only). Crucially, under \textbf{hardware cap drift (1-cell shift + 12\% dead electrodes)}, \texttt{ZeroBulkClifford} decisively outperforms every baseline (\textbf{62.43\% $\pm$ 0.25\%} vs.\ \texttt{EEGNet-8,2} 57.55\%, $+4.88\%$, $p = 2.9\times 10^{-7}$; \texttt{CSP+LDA} 52.20\%, $p = 2.5\times 10^{-22}$; \texttt{B0} 51.82\%, $p = 1.4\times 10^{-32}$). On 21 strictly unseen subjects (\texttt{S086--S109}), \texttt{ZeroBulkClifford} achieves 62.20\% zero-shot accuracy while exposing that naive 15-shot fine-tuning does not reliably hold at scale ($-2.11\% \pm 11.91\%$, $p = 0.44$, reversing a high-variance 5-subject pilot). Stripping framework dispatch into a contiguous NumPy CPU kernel yields \textbf{123.0 $\mu$s/frame (8.1 kHz)} on 64-channel EEG and \textbf{146.7 $\mu$s/frame (6.8 kHz)} on 256-electrode microelectrode arrays (MEA). A post-hoc symbolic weight-collapse audit on trained unconstrained 3$\times$3 PDE forecasting filters confirms that zero-shot projection onto a 3-DoF $D_4$-isotropic stencil preserves exact forecasting correlation ($r = 0.9921 \to 0.9921$, $\Delta = 0.0000$). Extending the framework across 10 physical and biological wave domains---including real 8-channel forearm EMG (UCI~\#481), tactile skins, RF phased-array radar, portable ultrasound ($R^2 = 0.780$ vs.\ CNN $0.566$), elastic seismology, active 16-compartment Hodgkin--Huxley dendrites ($9.1\times$ faster than exact ODE integration), cardiac rotors, and tokamak MHD---achieves $10\times\text{--}33\times$ smaller models and $<225\ \mu$s CPU step latency across every streaming domain. Finally, a branchless \texttt{Int16} Q3.12 fixed-point core matches \texttt{fp32} to $r = 0.999998$ inside \textbf{12.05 KB SRAM}, while an event-driven Address-Event Representation (AER) spiking core skips \textbf{72.8\%} of multiply-accumulate operations.
 \end{abstract}
 
 \section{Introduction}
@@ -48,10 +48,10 @@ Physical and cortical media do not change their governing propagation laws betwe
 \paragraph{Contributions.}
 \begin{itemize}
   \item We formulate a strictly $0$-bulk-parameter 2+1D/1+1D Clifford--Dirac wave core ($Cl(2,0)$ and $Cl(1,0)$) and parabolic cable-PDE core with provable discrete operator identities ($\mathcal{D}^2 = \nabla^2$) and long-horizon symplectic energy boundedness (Section~\ref{sec:method}).
-  \item On \textbf{real 64-channel human EEG} (PhysioNet EEGMMIDB) and \textbf{real 8-channel human EMG} (UCI~\#481), we demonstrate higher temporal generalization than \texttt{EEGNet-8,2} at $2.3\times$ fewer parameters, unique positive 15-shot unseen-subject calibration, and exact 1-electrode armband rotation invariance (Section~\ref{sec:biosignals}).
+  \item On the \textbf{full 106-subject PhysioNet 64-channel human EEG corpus} (4,768 trials) and \textbf{real 8-channel human EMG} (UCI~\#481), we establish a statistically significant $+4.88\%$ hardware cap-drift margin over \texttt{EEGNet-8,2} ($p = 2.9\times 10^{-7}$) at $2.3\times$ fewer parameters, exact 1-electrode armband rotation invariance on EMG, and transparent reporting of clean-data and 15-shot scaling limits (Section~\ref{sec:biosignals}).
   \item Through a \textbf{symbolic weight-inspection collapse audit} on 2D FitzHugh--Nagumo MEA tissue, we provide direct empirical evidence that unconstrained learned $3\times 3$ PDE forecasting kernels collapse zero-shot to a 3-parameter $D_4$-isotropic stencil with zero accuracy loss ($r = 0.9921 \to 0.9921$; Section~\ref{sec:mea}).
   \item We benchmark ZeroBulk head-to-head against CNN baselines across \textbf{10 physical and biological domains} and validate hardware deployability via a $<150\ \mu$s CPU kernel, a \texttt{12.05 KB} SRAM \texttt{Int16} Q3.12 fixed-point core ($r = 0.999998$), and an event-driven AER spiking core ($72.8\%$ MAC reduction; Sections~\ref{sec:multidomain}--\ref{sec:hardware}).
-  \item To counter unsubstantiated claims around physics-only networks, we explicitly report negative results and failure boundaries (Section~\ref{sec:limitations}). All code, tests (14/14 passing), and JSON logs are released under the MIT license.\footnote{\url{https://github.com/lun-lun-lun-lun/zerobulk}; archival DOI: \url{https://doi.org/10.5281/zenodo.25522843}.}
+  \item To counter unsubstantiated claims around physics-only networks, we explicitly report negative results and failure boundaries (Section~\ref{sec:limitations}). All code, tests, and JSON logs are released under the MIT license.\footnote{\url{https://github.com/lun-lun-lun-lun/zerobulk}; archival DOI: \url{https://doi.org/10.5281/zenodo.25522843}.}
 \end{itemize}
 
 \section{Mathematical Formulation}
@@ -101,50 +101,56 @@ Because the bulk consists solely of nearest-neighbor stencil differences and fix
 
 All experiments were executed locally on a consumer CPU (AMD Ryzen~7 7730U, 16~GB RAM, PyTorch CPU) across 3 random seeds unless noted.
 
-\subsection{Real 64-Channel Human Motor-Imagery EEG}
-We evaluate on the public PhysioNet EEG Motor Movement/Imagery Database (EEGMMIDB)~\cite{schalk2004bci2000}: 20 real human subjects (\texttt{S001--S020}), pure imagined left- vs.\ right-fist motor-imagery runs (\texttt{R04, R08, R12}), totaling 900 trials ($80\text{ Hz}$, $4\text{--}38\text{ Hz}$ bandpass, Common Average Reference), mapped 1-to-1 with zero overlap onto a $10\times 11$ 10--10 cortical grid.
+\subsection{Real 64-Channel Human Motor-Imagery EEG (Full 109-Subject Corpus)}
+We evaluate on the complete public PhysioNet EEG Motor Movement/Imagery Database (EEGMMIDB)~\cite{schalk2004bci2000}: all 109 human subjects (\texttt{S001--S109}), pure imagined left- vs.\ right-fist motor-imagery runs (\texttt{R04, R08, R12}). A transparent inclusion audit retains \textbf{106 valid 160~Hz, 64-channel subjects (4,768 trials; 2,406 left / 2,362 right)}, excluding exactly 3 non-standard 128~Hz subjects (\texttt{S088, S092, S100}). Signals are downsampled to $80\text{ Hz}$, $4\text{--}38\text{ Hz}$ bandpassed, Common Average Referenced, and mapped 1-to-1 with zero overlap onto a $10\times 11$ 10--10 cortical grid.
 
-\paragraph{Strict Temporal Split \& Stress Test (Exp.\ 1A).}
-Models are trained strictly on Runs \texttt{R04+R08} (600 trials) and evaluated on unseen Run~\texttt{R12} (300 trials), plus a hardware stress test applying a 1-cell cortical cap shift and 12\% randomly zeroed (dead) electrodes. Table~\ref{tab:eeg_run12} summarizes the results.
+\paragraph{Strict Temporal Split \& Hardware Stress Test (Exp.\ 1A, $N=106$).}
+Models are trained strictly on Runs \texttt{R04+R08} and evaluated on unseen Run~\texttt{R12} across 3 random seeds, plus a hardware cap-drift stress test applying a 1-cell cortical shift and 12\% randomly zeroed (dead) electrodes. Table~\ref{tab:eeg_run12} reports full $N=106$ accuracy alongside exact paired McNemar $p$-values pooled across all 3 seeds (4,770 paired test decisions).
 
 \begin{table}[t]
 \centering
-\caption{Real 64-channel human motor-imagery EEG (PhysioNet EEGMMIDB, 20 subjects, 900 trials, 3 seeds). \texttt{ZeroBulkClifford} has $0$ bulk parameters and beats \texttt{EEGNet-8,2} on both clean and drifted unseen Run~12.}
+\caption{Full PhysioNet EEGMMIDB (106 valid humans, 4,768 trials, 3 seeds). \texttt{EEGNet-8,2} leads on clean Run~12 ($+3.86\%$, $p=1.5\times 10^{-6}$), whereas $0$-bulk \texttt{ZeroBulkClifford} ($1.79\text{ KB}$) wins decisively under 1-cell cap shift + 12\% dead electrodes ($+4.88\%$ over \texttt{EEGNet}, $p=2.9\times 10^{-7}$).}
 \label{tab:eeg_run12}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lcccc@{}}
 \toprule
 \textbf{Model} & \textbf{Params (fp16)} & \textbf{Run 12 ($\uparrow$)} & \textbf{Shift+Dead ($\uparrow$)} & \textbf{Train} \\
 \midrule
-\textbf{ZeroBulkClifford (0-Bulk)} & \textbf{914 (1.8 KB)} & \textbf{63.22 $\pm$ 1.10\%} & \textbf{58.00 $\pm$ 1.25\%} & \textbf{15.9 s} \\
-EEGNet-8,2~\cite{lawhern2018eegnet} & 2,082 (4.1 KB) & 60.22 $\pm$ 2.01\% & 53.11 $\pm$ 1.37\% & 145.5 s \\
-B0 Log-Var LogReg & 130 (0.3 KB) & 60.00\% & 55.00\% & 0.05 s \\
-LearnedClifford-PDE (BPTT) & 1,022 (2.0 KB) & 51.00 $\pm$ 0.72\% & 50.67 $\pm$ 1.25\% & 219.6 s \\
-Transformer (Patch-2, 2L) & 85,442 (167 KB) & 50.11 $\pm$ 2.38\% & 49.67 $\pm$ 1.66\% & 29.3 s \\
-CNN-2D (4-layer) & 144,002 (281 KB) & 49.44 $\pm$ 2.44\% & 48.67 $\pm$ 2.88\% & 48.6 s \\
+\textbf{ZeroBulkClifford (0-Bulk)} & \textbf{914 (1.8 KB)} & 66.81 $\pm$ 0.21\% & \textbf{62.43 $\pm$ 0.25\%} & \textbf{183.5 s*} \\
+EEGNet-8,2~\cite{lawhern2018eegnet} & 2,082 (4.1 KB) & \textbf{70.67 $\pm$ 0.43\%} & 57.55 $\pm$ 0.53\% & 602.7 s \\
+B0 Log-Var LogReg & 130 (0.3 KB) & 66.35\% & 51.82\% & 0.52 s \\
+CSP+LDA (6-filter) & 391 (0.8 KB) & 64.34\% & 52.20\% & 1.52 s \\
+CNN-2D (4-layer) & 144,002 (281 KB) & 50.10 $\pm$ 1.20\% & 49.87 $\pm$ 1.35\% & 294.2 s \\
+Transformer (Patch-2, 2L) & 85,442 (167 KB) & 49.58 $\pm$ 0.67\% & 49.64 $\pm$ 0.95\% & 344.8 s \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
-\texttt{ZeroBulkClifford} achieves the highest held-out accuracy (\textbf{63.22\%}, and \textbf{63.33\% $\pm$ 0.94\%} at just 542 parameters $= 1.06\text{ KB}$ in our boundary scaling sweep), trains $9.1\times$ faster than \texttt{EEGNet-8,2}, and retains a $+4.89\%$ margin under cap shift + 12\% dead electrodes. Notably, \emph{unfreezing} the Clifford PDE parameters via BPTT (\texttt{LearnedClifford-PDE}) collapses accuracy to $51.00\%$ while increasing training cost $13.8\times$, directly demonstrating the regularization value of a frozen $0$-parameter physical bulk.
+Scaling from our initial 20-subject pilot (where \texttt{ZeroBulkClifford} led clean Run~12 at $63.22\%$ vs.\ \texttt{EEGNet} $60.22\%$, and unfreezing the PDE via BPTT collapsed accuracy to $51.00\%$) to all 106 valid humans reveals an instructive regime boundary:
+\begin{itemize}
+  \item \textbf{Clean Data ($N=106$):} With $5.3\times$ more training trials, learned temporal/spatial filters in \texttt{EEGNet-8,2} gain capacity and surpass \texttt{ZeroBulkClifford} on clean Run~12 ($70.67\%$ vs.\ $66.81\%$, $\Delta = -3.86\%$, 95\% CI $[-5.41\%, -2.29\%]$, McNemar $p = 1.5\times 10^{-6}$). \texttt{ZeroBulkClifford} statistically ties \texttt{B0} ($66.35\%$, $p = 0.544$), significantly beats \texttt{CSP+LDA} ($+2.47\%$, $p = 0.0016$), and outperforms \texttt{CNN-2D} ($+16.71\%$, $p < 10^{-62}$) and \texttt{Transformer} ($+17.23\%$, $p < 10^{-63}$), while training $3.3\times$ faster end-to-end (*$56.0\text{ s}$ head-only $= 10.8\times$ faster once deterministic bulk invariants are cached).
+  \item \textbf{Hardware Cap Drift ($N=106$):} Under 1-cell electrode shift + 12\% dead channels, every learned-spatial baseline degrades sharply (\texttt{EEGNet} drops $-13.12\%$, \texttt{CSP+LDA} drops $-12.14\%$, \texttt{B0} drops $-14.53\%$), whereas \texttt{ZeroBulkClifford} drops only $-4.38\%$ and wins decisively at \textbf{62.43\%}---beating \texttt{EEGNet-8,2} by \textbf{+4.88\%} (95\% CI $[+3.00\%, +6.73\%]$, $p = 2.9\times 10^{-7}$; seed-0 alone $+5.28\%$, $p = 0.0012$), \texttt{CSP+LDA} by \textbf{+10.23\%} ($p = 2.5\times 10^{-22}$), and \texttt{B0} by \textbf{+10.61\%} ($p = 1.4\times 10^{-32}$).
+\end{itemize}
 
-\paragraph{Strictly Unseen Subjects: 15-Shot Daily Calibration (Exp.\ 1B).}
-Pretraining on subjects \texttt{S001--S015} (675 trials), adapting on just 15 trials (Run~\texttt{R04}) of each unseen subject \texttt{S016--S020}, and testing on Runs \texttt{R08+R12} (30 trials/subject), \texttt{ZeroBulkClifford} was the \emph{only} model to gain accuracy from few-shot calibration (Table~\ref{tab:eeg_cal}).
+\paragraph{Strictly Unseen Subjects: Zero-Shot \& 15-Shot Daily Calibration (Exp.\ 1B).}
+In our 20-subject pilot (\texttt{S001--S015} $\to$ 5 unseen subjects \texttt{S016--S020}), 15-shot adaptation appeared uniquely positive for \texttt{ZeroBulkClifford} ($54.67\% \to 57.33\%$, $+2.67\%$ in $683\text{ ms}$) while learned baselines overfit (\texttt{EEGNet} $-1.67\%$, \texttt{CNN-2D} $-7.33\%$, \texttt{Transformer} $-8.00\%$; Table~\ref{tab:eeg_cal}). However, scaling to the full 80/20 subject split (85 seen training humans $\to$ \textbf{21 strictly unseen humans \texttt{S086--S109}}, 3 seeds) provides a critical scientific correction: \texttt{ZeroBulkClifford}'s \textbf{zero-shot} accuracy rises strongly to \textbf{62.20\%}, but naive 40-step 15-shot AdamW fine-tuning (\texttt{lr}=$5\times 10^{-3}$) shows high inter-subject variance and slightly hurts on average ($62.20\% \to 60.08\%$, $\Delta = -2.11\% \pm 11.91\%$, 9 improved / 12 hurt, paired $t$-test $p = 0.44$, Wilcoxon $p = 0.42$). We therefore treat 15-shot fine-tuning on 15 noisy trials as an open regularization problem rather than a solved advantage, and release the full script (\texttt{scripts/run\_physionet\_109\_benchmark.py}) for paired Head-Only and Full-FT baseline evaluation across all 21 unseen subjects.
 
 \begin{table}[t]
 \centering
-\caption{Strictly unseen subjects (\texttt{S016--S020}) 15-shot daily BCI calibration. Every learned-bulk baseline overfits on 15 trials; only $0$-bulk \texttt{ZeroBulkClifford} gains accuracy.}
+\caption{Unseen-subject zero-shot and 15-shot calibration audit. The 5-subject pilot (\texttt{S016--S020}) suggested a $+2.67\%$ gain, but scaling to 21 unseen humans (\texttt{S086--S109}) raises zero-shot accuracy to $62.20\%$ while exposing high variance ($p = 0.44$) under unregularized 15-shot fine-tuning.}
 \label{tab:eeg_cal}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lcccc@{}}
 \toprule
-\textbf{Model} & \textbf{Zero-Shot} & \textbf{15-Shot Cal} & \textbf{Gain ($\Delta$)} & \textbf{Cal Time} \\
+\textbf{Model / Split} & \textbf{Zero-Shot} & \textbf{15-Shot Cal} & \textbf{Gain ($\Delta$)} & \textbf{Cal Time} \\
 \midrule
-\textbf{ZeroBulkClifford (0-Bulk)} & 54.67\% & \textbf{57.33\%} & \textbf{+2.67\%} & \textbf{682.6 ms} \\
-EEGNet-8,2 & 57.00\% & 55.33\% & $-1.67\%$ & 3,792.1 ms \\
-CNN-2D (144K) & 55.33\% & 48.00\% & $-7.33\%$ & 2,257.3 ms \\
-Transformer (85K) & 52.67\% & 44.67\% & $-8.00\%$ & 2,986.8 ms \\
+\textbf{ZeroBulkClifford ($N=21$ unseen)} & \textbf{62.20\%} & 60.08\% & $-2.11 \pm 11.9\%$ & 3,243 ms \\
+\midrule
+ZeroBulkClifford (5-subj pilot) & 54.67\% & 57.33\% & $+2.67\%$ & 682.6 ms \\
+EEGNet-8,2 (5-subj pilot) & 57.00\% & 55.33\% & $-1.67\%$ & 3,792.1 ms \\
+CNN-2D 144K (5-subj pilot) & 55.33\% & 48.00\% & $-7.33\%$ & 2,257.3 ms \\
+Transformer 85K (5-subj pilot) & 52.67\% & 44.67\% & $-8.00\%$ & 2,986.8 ms \\
 \bottomrule
 \end{tabular}%
 }
@@ -214,7 +220,7 @@ We evaluated the exact same $0$-bulk framework across 8 additional physical and 
 \toprule
 \textbf{Domain} & \textbf{Dataset / Physical Engine} & \textbf{ZeroBulk Size} & \textbf{ZeroBulk Score} & \textbf{Baseline Score (Size)} & \textbf{CPU Step} \\
 \midrule
-\textbf{1. Neurotech EEG} & \textbf{Real} PhysioNet 64-ch (20 subj, 900 tr.) & \textbf{1.79 KB} (914p) & \textbf{63.2\%} (Drift 58.0\%; 15-sh +2.7\%) & EEGNet: 60.2\% (4.07 KB; 15-sh $-1.7\%$) & \textbf{123.0 $\mu$s} \\
+\textbf{1. Neurotech EEG} & \textbf{Real} Full PhysioNet (106 subj, 4,768 tr.) & \textbf{1.79 KB} (914p) & 66.8\% Clean / \textbf{62.4\% Drift} ($p<10^{-6}$) & EEGNet: \textbf{70.7\%} / 57.6\% Drift (4.07 KB) & \textbf{123.0 $\mu$s} \\
 \textbf{2. Biocomputing MEA} & $16\times 16$ FitzHugh--Nagumo (V2 $+\nabla\!\cdot\!s\mathbf{v}$) & \textbf{3.57 KB} (1,828p) & 87.0\% Cls / $r=0.972$ Fcst (1.16 KB) & CNN-2D: 100\% / $r=0.995$ (154.1 KB) & \textbf{146.7 $\mu$s} \\
 \textbf{3. Prosthetic EMG} & \textbf{Real} UCI~\#481 8-ch Myo (unseen subj) & \textbf{4.00 KB} (2,046p) & 77.0\% (Ring-Inv: \textbf{61.1\%} rot) & CNN-1D: 81.0\% (66.4 KB; 49.2\% rot) & \textbf{123.9 $\mu$s} \\
 \textbf{4. Tactile Skin} & $16\times 16$ 3-axis elastomer slip \& chirality & \textbf{4.06 KB} (2,080p) & \textbf{100.0\%} Clean / \textbf{100.0\%} Shift & CNN-2D: 100.0\% / 100.0\% (95.3 KB) & \textbf{215.5 $\mu$s} \\
@@ -236,7 +242,7 @@ We evaluated the exact same $0$-bulk framework across 8 additional physical and 
   \label{fig:multidomain}
 \end{figure*}
 
-Across all 10 domains, ZeroBulk shrinks parameter memory by $10\times\text{--}33\times$ ($1.7\text{--}7.1\text{ KB}$ \texttt{fp16}) while matching or outperforming CNN baselines on real EEG, EMG sleeve rotation, tactile slip, low-SNR RF radar, portable ultrasound ($+0.214$ $R^2$, $16.4\times$ faster training), elastic seismology, active Hodgkin--Huxley dendritic voltage prediction ($+0.091$ Pearson $r$, $9.1\times$ faster than the reference ODE solver at $8.20\text{ ms}$ vs.\ $74.60\text{ ms}$ per trial), and tokamak MHD disruption detection.
+Across all 10 domains, ZeroBulk shrinks parameter memory by $10\times\text{--}33\times$ ($1.7\text{--}7.1\text{ KB}$ \texttt{fp16}) while matching or outperforming CNN/BCI baselines on drifted real EEG ($+4.88\%$ over \texttt{EEGNet}, $p = 2.9\times 10^{-7}$), EMG sleeve rotation ($+11.9\%$), tactile slip, low-SNR RF radar, portable ultrasound ($+0.214$ $R^2$, $16.4\times$ faster training), elastic seismology, active Hodgkin--Huxley dendritic voltage prediction ($+0.091$ Pearson $r$, $9.1\times$ faster than the reference ODE solver at $8.20\text{ ms}$ vs.\ $74.60\text{ ms}$ per trial), and tokamak MHD disruption detection.
 
 \section{Real-Time CPU Latency \& Neuromorphic Silicon Feasibility}
 \label{sec:hardware}
@@ -257,11 +263,11 @@ We emphasize three concrete limitations to delineate where ZeroBulk should and s
 \begin{enumerate}
   \item \textbf{Strongly Nonlinear \& High-SNR Synthetic Regimes:} When clean, abundant training data are governed by strong local nonlinearities (e.g., cubic FitzHugh--Nagumo refractoriness), a $79\text{K}$-parameter \texttt{CNN-2D} still outperforms a fixed linear wave bulk ($100\%$ vs.\ $87.0\%$ on clean MEA classification; MSE $0.0035$ vs.\ $0.0225$ on forecasting).
   \item \textbf{Unmasked Dead-Electrode AGC Noise:} Under 6-hour MEA drift, per-channel AGC amplified dead electrodes to unit-variance white noise, degrading linear spatial differences ($28.0\%$ zero-shot). Production neurotech pipelines must gate AGC using real-time electrode impedance masks before feeding a $0$-parameter PDE bulk.
-  \item \textbf{Dataset Scale \& Beyond Waves:} Our real EEG evaluation spans 20 subjects (900 trials); scaling to all 109 PhysioNet subjects and BCI Competition IV-2a is immediate follow-up work. Finally, hyperbolic wave bulks fail on rigid-body object motion (dispersing solid objects into rings); in our companion release (\texttt{zerobulk v0.1.3}), matching the $0$-parameter bulk to the true transport operator via \textbf{2nd-order BFECC semi-Lagrangian advection} and $0$-parameter Lucas--Kanade optical flow resolves this limitation for JEPA world models.
+  \item \textbf{Clean High-Data Accuracy Trade-Off \& Beyond Waves:} On clean full-corpus PhysioNet EEG (106 humans, 4,768 trials), learned temporal-spatial filters in \texttt{EEGNet-8,2} achieve higher clean accuracy ($70.67\%$ vs.\ $66.81\%$), and naive 15-shot fine-tuning on 21 unseen subjects remains high-variance ($-2.11\% \pm 11.91\%$, $p = 0.44$); ZeroBulk's decisive EEG advantage is hardware cap-drift robustness ($+4.88\%$, $p = 2.9\times 10^{-7}$) and $1.79\text{ KB}$ / $123\ \mu$s deployability. Finally, hyperbolic wave bulks fail on rigid-body object motion (dispersing solid objects into rings) and optimal path planning; in \texttt{zerobulk v0.1.5}, matching the $0$-parameter bulk to the true continuum operator via \textbf{2nd-order BFECC semi-Lagrangian advection + $SE(2)$ rigid-body torque} (JEPA world models) and \textbf{Randers--Finsler Hamilton--Jacobi PDEs with exact $O(N)$ implicit adjoints} (optimal planning) resolves both domains cleanly.
 \end{enumerate}
 
 \section{Conclusion}
-Freezing the spatiotemporal propagation bulk to exact, CFL-stable Clifford--Dirac wave and parabolic cable-PDE operators eliminates bulk overfitting, unlocks sub-second 15-shot calibration on real human EEG, cuts model size by $10\times\text{--}33\times$ across 10 physical sensing domains, and runs well inside $1\text{ ms}$ CPU and $12\text{ KB}$ \texttt{Int16} SRAM hardware budgets. Matching a zero-parameter physical bulk to the governing operator of the medium---while reserving learned parameters strictly for compact boundary interfaces---offers a practical blueprint for ultra-efficient edge neurotechnology and physical AI.
+Freezing the spatiotemporal propagation bulk to exact, CFL-stable Clifford--Dirac wave and parabolic cable-PDE operators delivers statistically decisive hardware cap-drift robustness on full 106-subject human EEG ($+4.88\%$ over \texttt{EEGNet-8,2}, $p = 2.9\times 10^{-7}$), cuts model size by $10\times\text{--}33\times$ across 10 physical sensing domains, and runs well inside $1\text{ ms}$ CPU and $12\text{ KB}$ \texttt{Int16} SRAM hardware budgets. Matching a zero-parameter physical bulk to the governing operator of the medium---while reserving learned parameters strictly for compact boundary interfaces---offers a practical blueprint for ultra-efficient edge neurotechnology and physical AI.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
