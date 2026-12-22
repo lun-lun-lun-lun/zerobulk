@@ -1,0 +1,41 @@
+{
+  "V1 (No div(sv), No Inpaint)": {
+    "params": 1576,
+    "bulk_params": 0,
+    "clean_acc": 0.7770833333333332,
+    "drift_zs_acc": 0.2885416666666667,
+    "drift_32shot_acc": 0.4833333333333334,
+    "per_class_clean": [
+      68.8,
+      63.3,
+      81.2,
+      97.5
+    ]
+  },
+  "V2a (+Poynting div(sv) only)": {
+    "params": 1828,
+    "bulk_params": 0,
+    "clean_acc": 0.8697916666666666,
+    "drift_zs_acc": 0.28020833333333334,
+    "drift_32shot_acc": 0.559375,
+    "per_class_clean": [
+      87.9,
+      74.6,
+      87.1,
+      98.3
+    ]
+  },
+  "V2b (+Poynting div(sv) + 0-Param Inpaint)": {
+    "params": 1828,
+    "bulk_params": 0,
+    "clean_acc": 0.8697916666666666,
+    "drift_zs_acc": 0.28020833333333334,
+    "drift_32shot_acc": 0.559375,
+    "per_class_clean": [
+      87.9,
+      74.6,
+      87.1,
+      98.3
+    ]
+  }
+}

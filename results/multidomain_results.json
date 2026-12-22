@@ -1,0 +1,190 @@
+{
+  "real_emg_prosthetics": {
+    "zerobulk": {
+      "params": 2046,
+      "bulk_params": 0,
+      "kb_fp16": 4.0,
+      "acc": 0.77,
+      "drift_acc": 0.4158,
+      "train_sec": 14.31,
+      "cpu_step_us": 123.9
+    },
+    "zerobulk_ring_invariant": {
+      "params": 2446,
+      "bulk_params": 0,
+      "kb_fp16": 4.78,
+      "acc": 0.6108,
+      "drift_acc": 0.6108,
+      "train_sec": 13.66
+    },
+    "cnn_baseline": {
+      "params": 33990,
+      "bulk_params": 33990,
+      "kb_fp16": 66.39,
+      "acc": 0.81,
+      "drift_acc": 0.4917,
+      "train_sec": 82.24
+    }
+  },
+  "robotic_tactile_skin": {
+    "zerobulk": {
+      "params": 2080,
+      "bulk_params": 0,
+      "kb_fp16": 4.06,
+      "acc": 1.0,
+      "drift_acc": 1.0,
+      "train_sec": 8.5,
+      "cpu_step_us": 215.5
+    },
+    "cnn_baseline": {
+      "params": 48772,
+      "bulk_params": 48772,
+      "kb_fp16": 95.26,
+      "acc": 1.0,
+      "drift_acc": 1.0,
+      "train_sec": 18.75
+    }
+  },
+  "portable_ultrasound": {
+    "zerobulk": {
+      "params": 3622,
+      "bulk_params": 0,
+      "kb_fp16": 7.07,
+      "mse": 0.0486,
+      "r2": 0.7803,
+      "train_sec": 3.71,
+      "cpu_step_us": 116.3
+    },
+    "cnn_baseline": {
+      "params": 32450,
+      "bulk_params": 32450,
+      "kb_fp16": 63.38,
+      "mse": 0.0958,
+      "r2": 0.5664,
+      "train_sec": 60.71
+    }
+  },
+  "rf_phased_radar": {
+    "zerobulk": {
+      "params": 2080,
+      "bulk_params": 0,
+      "kb_fp16": 4.06,
+      "acc": 1.0,
+      "drift_acc": 1.0,
+      "train_sec": 6.92,
+      "cpu_step_us": 115.7
+    },
+    "cnn_baseline": {
+      "params": 33436,
+      "bulk_params": 33436,
+      "kb_fp16": 65.3,
+      "acc": 1.0,
+      "drift_acc": 0.9938,
+      "train_sec": 29.06
+    }
+  },
+  "seismology_early_warning": {
+    "wave_type": {
+      "zerobulk": {
+        "params": 1771,
+        "bulk_params": 0,
+        "kb_fp16": 3.46,
+        "acc": 1.0,
+        "drift_acc": 1.0,
+        "train_sec": 5.07,
+        "cpu_step_us": 205.9
+      },
+      "cnn_baseline": {
+        "params": 51939,
+        "bulk_params": 51939,
+        "kb_fp16": 101.44,
+        "acc": 1.0,
+        "drift_acc": 1.0,
+        "train_sec": 9.36
+      }
+    },
+    "azimuth_reg": {
+      "zerobulk": {
+        "params": 2274,
+        "bulk_params": 0,
+        "kb_fp16": 4.44,
+        "mse": 0.0064,
+        "r2": 0.9871,
+        "train_sec": 5.16
+      },
+      "cnn_baseline": {
+        "params": 51650,
+        "bulk_params": 51650,
+        "kb_fp16": 100.88,
+        "mse": 0.0036,
+        "r2": 0.9928,
+        "train_sec": 10.52
+      }
+    }
+  },
+  "hh_neuron_surrogate": {
+    "true_hh_ms_per_trial": 74.602,
+    "zerobulk_cable": {
+      "params": 881,
+      "bulk_params": 0,
+      "kb_fp16": 1.72,
+      "pearson_r": 0.4488,
+      "rmse": 0.781,
+      "ms_per_trial": 8.204,
+      "speedup_vs_hh": 9.1
+    },
+    "cnn_baseline": {
+      "params": 10849,
+      "kb_fp16": 21.19,
+      "pearson_r": 0.3581,
+      "rmse": 0.9134
+    }
+  },
+  "neuromorphic_hardware": {
+    "int16_sram_bytes": 12336,
+    "int16_sram_kb": 12.05,
+    "int16_vs_fp32_corr": 0.999998,
+    "int16_cpu_us": 573.2,
+    "event_driven_mean_active_sites_pct": 27.2,
+    "event_driven_mac_savings_pct": 72.8
+  },
+  "cardiac_afib_rotors": {
+    "zerobulk": {
+      "params": 2080,
+      "bulk_params": 0,
+      "kb_fp16": 4.06,
+      "acc": 0.97,
+      "drift_acc": null,
+      "train_sec": 5.33,
+      "cpu_step_us": 224.5
+    },
+    "cnn_baseline": {
+      "params": 42436,
+      "bulk_params": 42436,
+      "kb_fp16": 82.88,
+      "acc": 1.0,
+      "drift_acc": null,
+      "train_sec": 8.31
+    }
+  },
+  "tokamak_mhd_disruption": {
+    "zerobulk": {
+      "params": 1771,
+      "bulk_params": 0,
+      "kb_fp16": 3.46,
+      "acc": 1.0,
+      "drift_acc": null,
+      "train_sec": 5.26,
+      "cpu_step_us": 136.6
+    },
+    "cnn_baseline": {
+      "params": 32835,
+      "bulk_params": 32835,
+      "kb_fp16": 64.13,
+      "acc": 1.0,
+      "drift_acc": null,
+      "train_sec": 26.32
+    }
+  },
+  "total_runtime_sec": 659.7
+}
