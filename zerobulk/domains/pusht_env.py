@@ -32,7 +32,10 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from zerobulk.core.advection_2d import ZeroBulkAdvectJEPAPredictor
+from zerobulk.core.advection_2d import (
+    ZeroBulkAdvectJEPAPredictor,
+    ZeroBulkRigidSE2JEPAPredictor,
+)
 from zerobulk.models.jepa_baselines import (
     ConvResNetJEPAPredictor,
     LeHamiJEPAPredictor,
@@ -67,16 +70,32 @@ def extract_state_6d(obs: Dict[str, np.ndarray], info: Dict[str, object]) -> np.
     )
 
 
-def render_pusht_goal_image(size: int = IMG_SIZE) -> np.ndarray:
-    """Render canonical PushT goal image (T-block at goal_pose = [256, 256, pi/4])."""
+def render_pusht_goal_image(size: int = IMG_SIZE, hide_agent: bool = False) -> np.ndarray:
+    """Render canonical PushT goal image (T-block at goal_pose = [256, 256, pi/4]).
+
+    If hide_agent=True, parks the circular pusher in the far top-left corner (18, 18)
+    so pure visual goal matching ||z_pred - z_goal||^2 on the interior rewards T-block
+    alignment rather than parking the agent on top of the goal center!
+    """
     env = gym.make("gym_pusht/PushT-v0", obs_type="pixels_agent_pos", render_mode="rgb_array")
     env.reset(seed=0)
     u = env.unwrapped
     gx, gy, gth = u.goal_pose
-    u._set_state([float(gx), float(gy), float(gx), float(gy), float(gth)])
+    ax, ay = (18.0, 18.0) if hide_agent else (float(gx), float(gy))
+    u._set_state([ax, ay, float(gx), float(gy), float(gth)])
     rgb = u._render()
     env.close()
     return resize_rgb_to_chw_uint8(rgb, size=size)
+
+
+def compute_median_background_frame(train_frames_u8: np.ndarray) -> np.ndarray:
+    """0-parameter unsupervised static background extractor (pixel-wise median of train frames).
+
+    Recovers the exact static arena (white tabletop + razor-sharp green target T) with
+    zero gray T-block and zero blue pusher — strictly from training frames only!
+    """
+    sub = train_frames_u8[:, ::4].reshape(-1, 3, IMG_SIZE, IMG_SIZE)
+    return np.median(sub, axis=0).astype(np.uint8)
 
 
 def generate_pusht_episodes(
@@ -293,6 +312,22 @@ class PushTJEPAWorldModel(nn.Module):
                 use_learned_damping=True,
                 **pred_kwargs,
             )
+        elif arch == "zerobulk_rigid_se2_jepa":
+            # V3: 0-Param Median BG Split + Exact 0-Param SE(2) Rigid-Body Torque + BFECC (0 spatial!)
+            self.predictor = ZeroBulkRigidSE2JEPAPredictor(
+                latent_ch=latent_ch,
+                action_dim=action_dim,
+                use_micro_contact_3x3=False,
+                **pred_kwargs,
+            )
+        elif arch == "zerobulk_rigid_se2_contact_jepa":
+            # V3 + 144-param depthwise 3x3 contact sensor
+            self.predictor = ZeroBulkRigidSE2JEPAPredictor(
+                latent_ch=latent_ch,
+                action_dim=action_dim,
+                use_micro_contact_3x3=True,
+                **pred_kwargs,
+            )
         elif arch == "conv_resnet_jepa":
             self.predictor = ConvResNetJEPAPredictor(latent_ch=latent_ch, action_dim=action_dim, hidden_ch=40)
         elif arch == "lehami_jepa":
@@ -327,11 +362,21 @@ class PushTJEPAWorldModel(nn.Module):
         return torch.stack(preds, dim=1)
 
     def latent_rollout_loss(
-        self, z_seq: torch.Tensor, actions_seq: torch.Tensor
+        self,
+        z_seq: torch.Tensor,
+        actions_seq: torch.Tensor,
+        z_bg: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
-        """Multi-step open-loop latent prediction loss in frozen visual latent space."""
+        """Multi-step open-loop latent prediction loss (optional fair foreground+motion weighting)."""
         z_prev = z_seq[:, 0]
         z_cur = z_seq[:, 1]
         z_targets = z_seq[:, 2:]
         z_preds = self.rollout(z_prev, z_cur, actions_seq)
-        return F.smooth_l1_loss(z_preds, z_targets, beta=0.25)
+        if z_bg is None:
+            return F.smooth_l1_loss(z_preds, z_targets, beta=0.25)
+        # Fair foreground + motion weighting (applied identically to ALL models in PushT V2!):
+        # prevents empty white space (85% of grid) from rewarding static-copy shortcuts!
+        z_fg_t = z_targets - z_bg.unsqueeze(1)
+        dz_true = z_targets - z_seq[:, 1:-1]
+        w_cell = 1.0 + 8.0 * z_fg_t.abs().mean(dim=2, keepdim=True) + 12.0 * dz_true.abs().mean(dim=2, keepdim=True)
+        return (w_cell * F.smooth_l1_loss(z_preds, z_targets, beta=0.20, reduction="none")).mean()

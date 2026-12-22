@@ -379,6 +379,232 @@ class ZeroBulkAdvectJEPAPredictor(nn.Module):
         return z_next, (z_next, vel_next)
 
 
+# =============================================================================
+# 0-Parameter SE(2) Rigid-Body Velocity Projection (Exact 2D Euler Torque!)
+# =============================================================================
+
+def se2_rigid_body_project_0param(
+    vel_raw: torch.Tensor,
+    weight_mask: torch.Tensor,
+    max_omega: float = 0.45,
+    reg_inertia: float = 1.0,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Project an arbitrary 2D velocity field onto the exact 0-param SE(2) rigid-body Killing field.
+
+    Given a localized contact impulse field vel_raw (B, 2, H, W) and an object occupancy
+    mask weight_mask (B, 1, H, W) >= 0:
+      - Computes exact center of mass r_cm, linear velocity v_cm, moment of inertia I,
+        and scalar angular velocity omega = sum(w * (r x (v - v_cm))) / I.
+      - Returns:
+          vel_rigid (B, 2, H, W) = v_cm + omega * (-ry, +rx)   [divergence-free, 0% shear!]
+          omega     (B, 1, 1, 1)
+    Literally ZERO learned parameters! Propagates a single-corner contact tap across an
+    entire non-convex rigid body (e.g. PushT T-block) instantaneously in 1 step.
+    """
+    B, _, H, W = vel_raw.shape
+    device, dtype = vel_raw.device, vel_raw.dtype
+    yy, xx = torch.meshgrid(
+        torch.arange(H, device=device, dtype=dtype),
+        torch.arange(W, device=device, dtype=dtype),
+        indexing="ij",
+    )
+    xx = xx.view(1, 1, H, W)
+    yy = yy.view(1, 1, H, W)
+
+    w = weight_mask.clamp(min=0.0)
+    mass = w.sum(dim=(2, 3), keepdim=True).clamp(min=1e-4)
+    x_cm = (w * xx).sum(dim=(2, 3), keepdim=True) / mass
+    y_cm = (w * yy).sum(dim=(2, 3), keepdim=True) / mass
+
+    rx = xx - x_cm
+    ry = yy - y_cm
+
+    vx = vel_raw[:, 0:1]
+    vy = vel_raw[:, 1:2]
+    vx_cm = (w * vx).sum(dim=(2, 3), keepdim=True) / mass
+    vy_cm = (w * vy).sum(dim=(2, 3), keepdim=True) / mass
+
+    inertia = (w * (rx * rx + ry * ry)).sum(dim=(2, 3), keepdim=True) + reg_inertia
+    ang_mom = (w * (rx * (vy - vy_cm) - ry * (vx - vx_cm))).sum(dim=(2, 3), keepdim=True)
+    omega = (ang_mom / inertia).clamp(-max_omega, max_omega)
+
+    vx_rigid = vx_cm - omega * ry
+    vy_rigid = vy_cm + omega * rx
+    return torch.cat([vx_rigid, vy_rigid], dim=1), omega
+
+
+# =============================================================================
+# Predictor V3: ZeroBulkRigidSE2JEPA (0-Param BG Split + SE(2) Torque + BFECC!)
+# =============================================================================
+
+class ZeroBulkRigidSE2JEPAPredictor(nn.Module):
+    """Zero-Spatial-Bulk SE(2) Rigid-Body Semi-Lagrangian JEPA Predictor.
+
+    Designed for contact-rich articulated / non-convex rigid-body manipulation (PushT)
+    while maintaining STRICTLY 0 learned spatial bulk parameters (when use_micro_contact_3x3=False):
+      1. 0-Param Background/Foreground Residual Split (z_t = z_bg + z_fg):
+         Static overlays (e.g. green target T, tabletop walls) stay 100% razor-sharp and
+         are NEVER dragged by advection; only moving foreground z_fg is advected!
+      2. Generalized Pre-Kick Velocity Control (alpha_keep * vel_t + m_agent * act_v):
+         Handles BOTH frictionless acceleration (alpha -> 0.97) AND overdamped velocity
+         control (alpha -> 0.1-0.3) without direction-reversal overshoot.
+      3. 0-Param Contact Momentum Flux + Exact 0-Param SE(2) Rigid-Body Projection:
+         Local pusher contact transfers momentum to the touched edge of the passive object
+         mask m_block, and exact 2D Euler torque projection converts that single-cell tap
+         into a divergence-free rigid translation + rotation across the ENTIRE T-block!
+      4. 0-Param 2nd-Order Clamped BFECC Advection (strictly on z_fg) + Ray-Lookahead
+         + Tiny 1x1 Pointwise Boundary MLP (~5,100 params = ~10 KB fp16!).
+    """
+
+    def __init__(
+        self,
+        latent_ch: int = 16,
+        action_dim: int = 2,
+        bnd_hidden: int = 44,
+        use_micro_contact_3x3: bool = False,
+        z_bg: Optional[torch.Tensor] = None,
+    ):
+        super().__init__()
+        self.latent_ch = latent_ch
+        self.use_micro_contact_3x3 = use_micro_contact_3x3
+        self.max_speed = 2.2
+
+        # 0-parameter static background latent buffer (set via median frame from train data!)
+        if z_bg is None:
+            self.register_buffer("z_bg", torch.zeros(1, latent_ch, 1, 1))
+        else:
+            self.register_buffer("z_bg", z_bg.detach().clone())
+
+        if use_micro_contact_3x3:
+            self.contact_dw = nn.Conv2d(latent_ch, latent_ch, kernel_size=3, padding=1, groups=latent_ch, bias=False)
+            nn.init.zeros_(self.contact_dw.weight)
+        else:
+            self.contact_dw = None
+
+        # Purely 1x1 pointwise object masks (0 spatial params!)
+        self.agent_gate = nn.Conv2d(latent_ch, 1, kernel_size=1)
+        self.block_gate = nn.Conv2d(latent_ch, 1, kernel_size=1)
+
+        # Action -> 2D velocity command + scalar pre-kick inertia & contact coupling (+7 scalar params!)
+        self.act_to_vel = nn.Linear(action_dim, 2, bias=False)
+        with torch.no_grad():
+            self.act_to_vel.weight.copy_(torch.tensor([[1.1, 0.0], [0.0, 1.1]]))
+        self.raw_agent_keep = nn.Parameter(torch.tensor(-1.0))   # sigmoid ~ 0.27 (overdamped-friendly!)
+        self.raw_block_keep = nn.Parameter(torch.tensor(-0.4))   # sigmoid ~ 0.40
+        self.raw_contact_gain = nn.Parameter(torch.tensor(0.5))  # softplus ~ 0.97
+
+        # Initial 1x1 velocity calibration from (z_fg, dz_fg, v_lk) — 0 spatial params!
+        self.vel_init_refine = nn.Sequential(
+            nn.Conv2d(latent_ch * 2 + 2, 16, kernel_size=1),
+            nn.GELU(),
+            nn.Conv2d(16, 2, kernel_size=1),
+        )
+
+        # Purely 1x1 pointwise collision/residual boundary MLP:
+        #   z_fg_prop (16) + z_fg_ahead (16) + grad_dot/mag (2) + vel_prop (2) + action (2)
+        #   + m_agent (1) + m_block (1) [+ optional 144-param contact_dw (16)]
+        in_dim = latent_ch * 2 + 2 + 2 + action_dim + 2 + (latent_ch if use_micro_contact_3x3 else 0)
+        self.boundary = nn.Sequential(
+            nn.Conv2d(in_dim, bnd_hidden, kernel_size=1),
+            nn.GELU(),
+            nn.Conv2d(bnd_hidden, bnd_hidden, kernel_size=1),
+            nn.GELU(),
+            # Outputs: dv_col (2) + dz_fg (latent_ch) + vel_keep_logit (1)
+            nn.Conv2d(bnd_hidden, 2 + latent_ch + 1, kernel_size=1),
+        )
+
+    def set_background(self, z_bg: torch.Tensor) -> None:
+        self.z_bg = z_bg.detach().clone().to(self.z_bg.device)
+
+    def count_spatial_bulk_and_boundary_params(self) -> Tuple[int, int]:
+        sp_p = sum(p.numel() for p in self.contact_dw.parameters() if p.requires_grad) if self.contact_dw is not None else 0
+        tot_p = sum(p.numel() for p in self.parameters() if p.requires_grad)
+        return sp_p, tot_p - sp_p
+
+    def _bg_like(self, z: torch.Tensor) -> torch.Tensor:
+        if self.z_bg.shape[2:] == z.shape[2:]:
+            return self.z_bg
+        return F.interpolate(self.z_bg, size=z.shape[2:], mode="bilinear", align_corners=False)
+
+    def init_state(self, z_t: torch.Tensor, z_prev: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        z_bg = self._bg_like(z_t)
+        z_fg = z_t - z_bg
+        z_fg_prev = z_prev - z_bg
+        v_lk = lucas_kanade_flow_0param(z_fg_prev, z_fg, reg=0.15, max_speed=self.max_speed)
+        dv0 = 0.5 * torch.tanh(self.vel_init_refine(torch.cat([z_fg, z_fg - z_fg_prev, v_lk], dim=1)))
+        fg_e = z_fg.pow(2).mean(dim=1, keepdim=True).sqrt()
+        fg_mask = torch.tanh(4.0 * fg_e)
+        vel_0 = ((v_lk + dv0) * fg_mask).clamp(-self.max_speed, self.max_speed)
+        return z_t, vel_0
+
+    def step(
+        self, state: Tuple[torch.Tensor, torch.Tensor], action: torch.Tensor
+    ) -> Tuple[torch.Tensor, Tuple[torch.Tensor, torch.Tensor]]:
+        z_t, vel_t = state
+        B, C, H, W = z_t.shape
+        z_bg = self._bg_like(z_t)
+        z_fg = z_t - z_bg
+
+        # 1) Foreground envelope & 1x1 pointwise agent vs passive rigid-body separation
+        fg_energy = z_fg.pow(2).mean(dim=1, keepdim=True).sqrt()
+        fg_mask = torch.tanh(4.0 * fg_energy)  # ~0 on empty tabletop/green target, ~1 on moving objects!
+        m_agent = torch.sigmoid(self.agent_gate(z_fg)) * fg_mask
+        m_block = torch.sigmoid(self.block_gate(z_fg)) * (1.0 - m_agent) * fg_mask
+
+        # 2) Generalized overdamped / inertial velocity control on the agent
+        a_keep = torch.sigmoid(self.raw_agent_keep)
+        b_keep = torch.sigmoid(self.raw_block_keep)
+        c_gain = F.softplus(self.raw_contact_gain)
+        act_v = self.act_to_vel(action).view(B, 2, 1, 1)
+        vel_agent = (a_keep * vel_t + m_agent * act_v).clamp(-self.max_speed, self.max_speed)
+
+        # 3) 0-PARAM CONTACT MOMENTUM FLUX + EXACT 0-PARAM SE(2) RIGID-BODY TORQUE PROJECTION!
+        # Pusher moving adjacent to (3x3 neighborhood of) the passive block imparts local impulse,
+        # which SE(2) projection instantly converts into exact zero-shear (v_cm, omega) across the whole T-block!
+        pusher_flux = F.avg_pool2d(vel_agent * m_agent, kernel_size=3, stride=1, padding=1)
+        vel_block_raw = b_keep * vel_t + c_gain * pusher_flux
+        vel_block_rigid, _ = se2_rigid_body_project_0param(vel_block_raw, m_block)
+
+        # Combine agent velocity + rigid-body block velocity (strictly 0 on empty background!)
+        vel_eff = (
+            m_agent * vel_agent
+            + m_block * vel_block_rigid
+            + (1.0 - m_agent - m_block).clamp(min=0.0) * fg_mask * vel_agent
+        ).clamp(-self.max_speed, self.max_speed)
+
+        # Dilate velocity field by 1 cell on foreground boundary so BFECC backward-trace
+        # cleanly pulls pixels INTO the newly occupied cells ahead of moving edges!
+        vel_adv = 0.7 * vel_eff + 0.3 * F.avg_pool2d(vel_eff, kernel_size=3, stride=1, padding=1)
+
+        # 4) 0-PARAM 2ND-ORDER CLAMPED BFECC ADVECTION — STRICTLY ON FOREGROUND z_fg ONLY!
+        z_fg_prop = bfecc_advect_clamped(z_fg, vel_adv)
+        vel_prop = bfecc_advect_clamped(vel_eff, vel_adv)
+
+        # 5) 0-PARAM RAY-LOOKAHEAD & SURFACE GRADIENTS ON FOREGROUND
+        z_fg_ahead = sample_along_ray(z_fg_prop, vel_prop, sign=+1.0)
+        gx, gy = spatial_grad_2d(z_fg_prop)
+        vx_p, vy_p = vel_prop[:, 0:1], vel_prop[:, 1:2]
+        g_dot = (vx_p * gx + vy_p * gy).mean(dim=1, keepdim=True)
+        g_mag = torch.sqrt((gx * gx + gy * gy).mean(dim=1, keepdim=True) + 1e-5)
+
+        a_map = action.view(B, -1, 1, 1).expand(B, -1, H, W)
+        feat_list = [z_fg_prop, z_fg_ahead, g_dot, g_mag, vel_prop, a_map, m_agent, m_block]
+        if self.contact_dw is not None:
+            feat_list.append(self.contact_dw(z_fg_prop))
+
+        # 6) Tiny 1x1 Pointwise Residual Boundary (gated to foreground envelope so bg stays 100% pristine!)
+        fg_env = F.max_pool2d(fg_mask, kernel_size=3, stride=1, padding=1)
+        bnd_out = self.boundary(torch.cat(feat_list, dim=1))
+        dv_col = 1.4 * torch.tanh(bnd_out[:, :2]) * fg_env
+        dz_fg = 0.35 * torch.tanh(bnd_out[:, 2 : 2 + C]) * fg_env
+        vel_keep = torch.sigmoid(bnd_out[:, 2 + C : 3 + C])
+
+        vel_next = ((vel_keep * vel_prop + dv_col) * fg_env).clamp(-self.max_speed, self.max_speed)
+        z_fg_next = z_fg_prop + dz_fg
+        z_next = z_bg + z_fg_next
+        return z_next, (z_next, vel_next)
+
+
 class AdvectJEPAWorldModel(nn.Module):
     """Exact same UnifiedJEPAWorldModel wrapper (identical encoder, EMA, VICReg loss)."""
 

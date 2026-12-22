@@ -31,7 +31,7 @@ Combining **0-param Multi-Field BFECC Clamped Advection** (moving bodies) + **0-
 - **25% tighter MPC goal control (`0.342` 2-seed; `0.390 ± 0.040` 3-seed Pure 16-ch BFECC vs `0.454`)** at **4×–5× faster planning** (`200 ms` vs `789–999 ms`).
 - **4×–7× higher zero-shot OOD physical tracking** on unseen 3-puck scenes (`+0.575–0.605`) and unseen `24×24` arenas (`+0.704 ± 0.185` Pure 16-ch BFECC vs `ConvResNet` `+0.096`).
 - **3-Seed Surgical Ablation (`results/jepa/jepa_ablation_summary.png`):** Removing *any* of `Lucas–Kanade` (`MPC → 0.838`), `AgentGate` (`0.526`), `RayLookahead` (`0.495`), or `BFECC+Clamp` (`0.469`) degrades control below `ConvResNet`/`LeHami`; meanwhile, dropping the hard-coded 8/4/4 channel split (`No_MultiFieldSplit`, pure 16-ch BFECC) strictly **improves every metric** and cuts MPC seed variance by **4.5×** (`±0.040`).
-- **Real `64×64` RGB PushT Manipulation ([`docs/PUSHT_JEPA_REPORT.md`](docs/PUSHT_JEPA_REPORT.md), `results/pusht/pusht_rollout_visuals.png`):** On official `gym-pusht` (`pymunk` T-block), `ZeroBulk+Contact` (`5.7K`, `144` sp) is the **only** model to beat the static-copy floor on T-block translation (`H=10/15/25: +0.778 / +0.613 / +0.354` vs `ConvResNet 105K` `+0.699 / +0.502 / +0.245`) and wins `Low-Data 35ep` `H=15/25` (`+0.212 / +0.060` vs `ConvResNet` `+0.146 / -0.047`), while `ConvResNet (105K)` still wins live pixel-MPC (`+14.1 px` vs `ZeroBulk+Contact` `+4.7 px` #2) and T-block rotation—exposing non-local rigid-body torque as the exact next 0-param physics frontier.
+- **Real `64×64` RGB PushT Manipulation V2 — `ZeroBulkRigidSE2` ([`docs/PUSHT_JEPA_REPORT.md`](docs/PUSHT_JEPA_REPORT.md), `results/pusht/pusht_v2_jepa_showdown.png`):** Adding 0-param Median Background Split + exact 0-param 2D **SE(2) Rigid-Body Torque Projection** (`5.3K` params, **`0` spatial bulk**; `6.1K` with `+144dw`) **beats `105K` `ConvResNet` at EVERY rollout horizon** (`H=10/15/25: +0.437 / +0.381 / +0.247` (`0` sp) and **`+0.447 / +0.432 / +0.381`** (`+144dw`) vs `ConvResNet` `+0.431 / +0.258 / +0.082` — **`4.6×` higher at `H=25`**, `2.4×` lower MSE, `3.2×` faster training!), sweeps **Low-Data `35ep` #1 at every horizon** (`+0.346 / +0.364 / +0.344` vs `ConvResNet` `+0.289 / +0.094 / -0.322`), and matches `105K` `ConvResNet` on live `gym-pusht` visual CEM-MPC (`+12.1 px` vs `+12.4 px`) at **`2.2×` faster planning** (`393 ms` vs `863 ms`).
 
 ---
 
@@ -92,6 +92,7 @@ scripts/
   run_jepa_advect_showdown.py
   run_jepa_ablation_study.py
   run_pusht_jepa_showdown.py
+  run_pusht_v2_showdown.py
 tests/
   test_zerobulk.py
   test_multidomain.py
@@ -102,7 +103,7 @@ tests/
 ## Quickstart
 
 ```bash
-# 1. Run all 14 unit tests (Wave, Cable, Int16, Event-Driven, BFECC, Lucas-Kanade, Ablations, PushT)
+# 1. Run all 16 unit tests (Wave, Cable, Int16, Event-Driven, BFECC, Lucas-Kanade, SE(2) Torque, PushT)
 pytest -v tests/
 
 # 2. Run real 64-ch EEG + 2D MEA neurotech suite (auto-downloads PhysioNet EEGMMIDB)
@@ -111,10 +112,10 @@ python -u scripts/run_neuroclifford_study.py
 # 3. Run the 8-domain physical & neuromorphic suite (auto-downloads real UCI #481 EMG)
 python -u scripts/run_multidomain_benchmarks.py
 
-# 4. Run the Semi-Lagrangian JEPA World Model showdown, 3-seed ablation & real PushT showdown
+# 4. Run the Semi-Lagrangian JEPA World Model showdown, 3-seed ablation & PushT V2 SE(2) showdown
 python -u scripts/run_jepa_advect_showdown.py
 python -u scripts/run_jepa_ablation_study.py
-python -u scripts/run_pusht_jepa_showdown.py
+python -u scripts/run_pusht_v2_showdown.py
 ```
 
 ## Citation

@@ -3,9 +3,11 @@
 from zerobulk.core.advection_2d import (
     AdvectJEPAWorldModel,
     ZeroBulkAdvectJEPAPredictor,
+    ZeroBulkRigidSE2JEPAPredictor,
     bfecc_advect_clamped,
     lucas_kanade_flow_0param,
     sample_along_ray,
+    se2_rigid_body_project_0param,
     spatial_grad_2d,
 )
 from zerobulk.core.clifford_1d import (
@@ -46,6 +48,8 @@ __all__ = [
     "lucas_kanade_flow_0param",
     "sample_along_ray",
     "spatial_grad_2d",
+    "se2_rigid_body_project_0param",
     "ZeroBulkAdvectJEPAPredictor",
+    "ZeroBulkRigidSE2JEPAPredictor",
     "AdvectJEPAWorldModel",
 ]
