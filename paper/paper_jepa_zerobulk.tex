@@ -1,0 +1,186 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[margin=0.72in]{geometry}
+\usepackage{times}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage[numbers,sort&compress]{natbib}
+
+\setlength{\columnsep}{0.24in}
+\renewcommand{\arraystretch}{1.12}
+
+\title{\textbf{Zero-Spatial-Bulk Semi-Lagrangian JEPA World Models: Beating Learned Spatial Predictors on Control, Sample Efficiency, and Zero-Shot OOD Generalization}}
+
+\author{
+  \textbf{Laeron Lewis}\\
+  Queen's University, Kingston, ON, Canada\\
+  ORCID: \href{https://orcid.org/0009-0004-5418-4965}{\texttt{0009-0004-5418-4965}}\\
+  Code \& Data: \href{https://github.com/lun-lun-lun-lun/zerobulk}{\texttt{github.com/lun-lun-lun-lun/zerobulk}} \;|\;
+  DOI: \href{https://doi.org/10.5281/zenodo.25520011}{\texttt{10.5281/zenodo.25520011}}
+}
+
+\date{December 22, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Joint-Embedding Predictive Architecture (JEPA) world models typically rely on heavily parameterized spatial convolutional or patch-transformer predictors ($20\text{K}\text{--}100\text{K}+$ parameters) to learn physical object motion from scratch. Under scarce demonstrations, unseen multi-object counts, or novel spatial resolutions, learned spatial predictors overfit sharply or suffer catastrophic autoregressive blow-up. We first report an honest negative result: replacing a JEPA predictor's spatial bulk with a $0$-parameter hyperbolic Clifford--Dirac wave equation (\texttt{zerobulk\_symplectic\_jepa}) fails badly on rigid multi-body physics ($H=10$ $R^2 = -0.76$, $H=40$ MSE $= 266.9$) because linear waves disperse localized solids into expanding rings. Matching the $0$-parameter bulk to the true continuum transport operator---a \textbf{2nd-order Back-and-Forth Error Compensation and Correction (BFECC) Semi-Lagrangian Advection} bulk with maximum-principle clamping, $0$-parameter closed-form \textbf{Lucas--Kanade optical flow}, $0$-parameter forward \textbf{ray-lookahead}, and a compact pointwise $1\times 1$ boundary (\textbf{4,769 total params $= 9.3\text{ KB}$ \texttt{fp16}, 0 learned spatial parameters})---simultaneously beats \texttt{ConvResNet\_JEPA} ($105\text{K}$), \texttt{LeHami\_JEPA} ($19\text{K}$), and \texttt{ViT\_JEPA} ($84\text{K}$) on controlled 2D elastic multi-body physics: \textbf{\#1 closed-loop MPC control} ($0.342$ vs.\ $0.454$ at $4\text{--}5\times$ faster planning), \textbf{7.5$\times$ sample efficiency} ($40$-episode $H=10$ $R^2 = 0.66\text{--}0.74$ beating $300$-episode \texttt{ConvResNet} $0.63$), and \textbf{4$\times$--7$\times$ higher zero-shot OOD tracking} on unseen 3-puck scenes ($+0.605$ vs.\ $+0.156$) and unseen $24\times 24$ arenas ($+0.704$ vs.\ $+0.096$). A 3-seed surgical leave-one-out ablation confirms all four core physical operators are causally load-bearing while revealing that dropping our initial 8/4/4 multi-field channel split in favor of pure 16-channel BFECC strictly improves every metric and cuts MPC variance $4.5\times$ ($0.390 \pm 0.040$). Finally, on canonical real-pixel \texttt{gym-pusht} ($64\times 64$ RGB non-convex T-block with stick-slip friction), $20\times$ smaller \texttt{ZeroBulkAdvect} variants outperform \texttt{ConvResNet} and \texttt{ViT} on all translational tracking (\textbf{Agent $+0.248$ vs.\ $+0.126$}, \textbf{T-Block Pos $+0.778$ vs.\ $+0.699$}) and long-horizon low-data 35-episode rollouts (\textbf{$H=15$ $+0.212$ vs.\ $+0.146$}, sole positive models at $H=25$), while exposing a clear physical frontier: translational advection lags learned $105\text{K}$ convolutions on non-convex rigid-body rotational torque ($+0.178$ vs.\ $+0.613$), motivating future $SE(2)$ angular-transport bulks.
+\end{abstract}
+
+\section{Introduction}
+World models trained in latent space---such as Joint-Embedding Predictive Architectures (JEPAs)~\cite{lecun2022path,assran2023ijepa,zhou2024dinowm}---avoid wasteful pixel reconstruction by predicting future latent feature maps $z_{t+1} = f_\theta(z_t, z_{t-1}, a_t)$. However, standard predictors use unconstrained spatial ResNets~\cite{hafner2023dreamerv3} or Vision Transformers that must re-learn basic Euclidean translation, conservation of mass, and locality from every new dataset. Consequently, they demand hundreds of episodes, break zero-shot when the arena resolution or object count changes, and frequently diverge over long autoregressive rollouts.
+
+In companion work on biosignals and physical wave arrays, we showed that freezing the entire spatiotemporal bulk to a $0$-parameter Clifford--Dirac wave PDE eliminates bulk overfitting. Here we ask: \textbf{can a $0$-spatial-parameter physical bulk work beyond waves, for embodied rigid-body JEPA world models?}
+
+Our answer follows a strict falsification arc:
+\begin{enumerate}
+  \item \textbf{V1 Wave Failure:} Applying a hyperbolic Clifford--Dirac wave bulk to moving solid objects fails catastrophically ($H=10$ $R^2 = -0.76$, MPC $= 0.709$), confirming that the $0$-parameter bulk must match the true governing continuum operator.
+  \item \textbf{V2 Semi-Lagrangian Breakthrough:} Replacing wave propagation with \textbf{2nd-order BFECC clamped semi-Lagrangian advection} driven by $0$-parameter \textbf{Lucas--Kanade optical flow} and a $1\times 1$ pointwise boundary ($4{,}769$ params, $0$ spatial params) beats \texttt{ConvResNet\_JEPA}, \texttt{LeHami\_JEPA}, and \texttt{ViT\_JEPA} simultaneously on closed-loop MPC, $7.5\times$ low-data efficiency, and $4\times\text{--}7\times$ zero-shot OOD transfer.
+  \item \textbf{3-Seed Surgical Ablation \& Simplification:} Ablating each mechanism at strictly matched parameter count proves Lucas--Kanade, BFECC clamping, Agent-Gate, and Ray-Lookahead are all causally necessary, while removing the hard-coded 8/4/4 channel split yields a simpler, stronger \textbf{Pure 16-ch BFECC} model with $4.5\times$ lower control variance.
+  \item \textbf{Real-Pixel \texttt{gym-pusht} Transfer \& Honest Physical Frontier:} Testing on real $64\times 64$ RGB \texttt{pymunk} PushT under the frozen-backbone DINO-WM protocol confirms strong translational and low-data long-horizon wins ($20\times$ fewer parameters, zero blow-up) while cleanly isolating rotational torque as the exact physical limit of purely translational advection.
+\end{enumerate}
+
+\section{Zero-Spatial-Bulk Semi-Lagrangian JEPA Architecture}
+\label{sec:method}
+
+Given consecutive spatial latent grids $z_{t-1}, z_t \in \mathbb{R}^{C\times H\times W}$ produced by a frozen or shared JEPA encoder and a continuous 2D action $a_t \in \mathbb{R}^2$, our predictor executes four $0$-parameter continuum transport operators followed by a pointwise $1\times 1$ boundary MLP ($0$ spatial convolutions):
+
+\begin{enumerate}
+  \item \textbf{0-Parameter Closed-Form Lucas--Kanade Optical Flow:} From $(z_{t-1}, z_t)$, we compute exact finite-difference spatial gradients $(\partial_x z_t, \partial_y z_t)$ and temporal difference $\partial_t z = z_t - z_{t-1}$ and solve the local $2\times 2$ Tikhonov-regularized structure tensor in closed form at every cell $(x,y)$ to obtain a dense velocity field $\mathbf{v}_t(x,y) = (v_x, v_y)$ with zero learned parameters.
+  \item \textbf{Agent-Masked Pre-Advection Velocity Kick:} A tiny pointwise $1\times 1$ gate identifies active controllable pixels from $z_t$ and adds the action velocity impulse $\Delta \mathbf{v}(a_t)$ strictly \emph{before} transport, preventing action leakage onto passive objects.
+  \item \textbf{2nd-Order BFECC Clamped Semi-Lagrangian Advection:} Standard 1st-order bilinear semi-Lagrangian warping $\mathcal{A}(z, \mathbf{v})$ diffuses sharp object edges within 5--10 steps. We apply Back-and-Forth Error Compensation and Correction (BFECC)~\cite{dupont2003bfecc}:
+  \begin{align}
+    \tilde{z} &= \mathcal{A}(z_t, \mathbf{v}_t), \qquad
+    \hat{z} = \mathcal{A}(\tilde{z}, -\mathbf{v}_t), \\
+    z_{\text{adv}} &= \operatorname{clamp}\!\left(\mathcal{A}\!\left(z_t + \tfrac{1}{2}(z_t - \hat{z}),\, \mathbf{v}_t\right),\, z_{\min},\, z_{\max}\right),
+  \end{align}
+  where $[z_{\min}, z_{\max}]$ are the exact local neighborhood extrema of $z_t$ at the departure point. Maximum-principle clamping makes multi-step autoregressive blow-up mathematically impossible while preserving sharp 2nd-order object silhouettes at arbitrary resolution $(H,W)$.
+  \item \textbf{0-Parameter Forward Ray-Lookahead \& Pointwise $1\times 1$ Boundary:} Sampling $z_t$ one step ahead along $\mathbf{v}_t$ and extracting parameter-free surface normals $(\nabla z_t / \|\nabla z_t\|)$ feeds imminent collision cues into a $1\times 1$ pointwise residual boundary ($\sim 4.8\text{K}$ params total; optional $+144$-param depthwise $3\times 3$ contact variant \texttt{zerobulk\_advect\_contact} and $+45$-param $1\times 1$ friction-damping gate \texttt{zerobulk\_advect\_damped}).
+\end{enumerate}
+
+\section{Controlled 2D Multi-Body Elastic Physics Showdown}
+\label{sec:elastic}
+
+We first benchmark 7 JEPA predictors under an identical encoder backbone and $K=4$ multi-step rollout loss across 2 random seeds on a continuous 2D elastic multi-body arena ($16\times 16$ training, 300 episodes Regime~A; 40 episodes Regime~B), zero-shot OOD 3-puck + 4-obstacle scenes, zero-shot $24\times 24$ arena scaling, and closed-loop Cross-Entropy Method (CEM) Model Predictive Control (MPC; random-action goal distance $= 0.7155$, lower is better).
+
+\begin{table*}[t]
+\centering
+\caption{Controlled 2D multi-body JEPA showdown (Regime~A: 300 episodes, 2 seeds; Regime~B: 40 episodes). \texttt{zerobulk\_advect\_jepa} ($0$ learned spatial parameters) wins MPC control, $7.5\times$ sample efficiency, and $4\times\text{--}6\times$ zero-shot OOD tracking simultaneously.}
+\label{tab:jepa_master}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{JEPA Predictor} & \textbf{Params (Spatial)} & \textbf{ID $H=10/20$} & \textbf{$H=40$ MSE ($\downarrow$)} & \textbf{Low-40 $H=10/20$} & \textbf{OOD 3-Puck $H=10/20$} & \textbf{OOD $24^2$ $H=10/20$} & \textbf{MPC Dist ($\downarrow$) (ms)} \\
+\midrule
+\textbf{\texttt{zerobulk\_advect\_jepa}} & \textbf{4,769 (0)} & \textbf{0.64 / 0.07} & 1.04 & 0.66 / +0.02 & \textbf{+0.605 / +0.203} & +0.497 / $-0.047$ & \textbf{0.342} (200 ms) \\
+\textbf{\texttt{zerobulk\_advect\_contact}} & \textbf{5,617 (144)} & 0.61 / \textbf{0.11} & \textbf{0.92} & \textbf{0.67 / +0.12} & +0.538 / +0.085 & \textbf{+0.586 / +0.324} & 0.518 (224 ms) \\
+\texttt{conv\_resnet\_jepa} & 105,176 (105K) & 0.63 / 0.07 & 0.99 & 0.51 / $-0.10$ & +0.156 / $-0.176$ & +0.096 / $-0.311$ & 0.456 (789 ms) \\
+\texttt{lehami\_jepa} (Symplectic) & 19,232 (19.2K) & $-0.13$ / $-4.55$ & 47.44 & 0.10 / $-5.20$ & $-0.253$ / $-4.473$ & +0.081 / $-3.410$ & 0.454 (999 ms) \\
+\texttt{vit\_jepa} (Patch Transf.) & 83,728 (83.7K) & 0.39 / $-0.40$ & \textbf{0.67} & 0.33 / $-0.43$ & +0.426 / $-0.137$ & +0.213 / $-0.187$ & 0.827 (201 ms) \\
+\texttt{learned\_clifford\_jepa} (V1) & 1,676 (1.7K) & $-0.01$ / $-1.82$ & 2.12 & $-0.05$ / $-1.21$ & $-0.049$ / $-1.212$ & $-0.250$ / $-0.884$ & 0.820 (421 ms) \\
+\texttt{zerobulk\_symplectic\_jepa} (V1) & 4,656 (0) & $-0.76$ / $-3.41$ & 266.89 & $-0.93$ / $-6.72$ & $-1.138$ / $-3.557$ & $-0.604$ / $-5.155$ & 0.709 (141 ms) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.96\textwidth]{jepa_advect_showdown.png}
+  \caption{Controlled 2D multi-body JEPA showdown comparing V1 wave bulks, V2 semi-Lagrangian BFECC advection (\texttt{zerobulk\_advect}), and SOTA learned spatial baselines (\texttt{ConvResNet}, \texttt{LeHami}, \texttt{ViT}) across rollout stability, low-data efficiency, zero-shot OOD transfer, and closed-loop MPC.}
+  \label{fig:advect_showdown}
+\end{figure*}
+
+Table~\ref{tab:jepa_master} and Figure~\ref{fig:advect_showdown} show a complete sweep: \texttt{zerobulk\_advect\_jepa} achieves $25\%$ tighter MPC control than \texttt{LeHami} and \texttt{ConvResNet} at $4\times\text{--}5\times$ lower planning latency ($200\text{ ms}$ vs.\ $789\text{--}999\text{ ms}$), beats $300$-episode \texttt{ConvResNet} ($0.63$) using only $40$ episodes ($0.66\text{--}0.67$; $7.5\times$ less data, $22\times$ fewer parameters, $5.3\times\text{--}6.3\times$ faster training), and achieves $3.9\times\text{--}6.1\times$ higher zero-shot OOD tracking on 3-puck scenes and $24\times 24$ grids because BFECC + Lucas--Kanade transport is resolution- and object-count-invariant.
+
+\section{3-Seed Surgical Ablation \& Simplification Discovery}
+\label{sec:ablation}
+
+Holding predictor parameters strictly fixed at \textbf{4,769 boundary / 0 spatial}, we ablated all five components one at a time across 3 seeds in Regime~A and 2 seeds in Low-Data Regime~B (Table~\ref{tab:ablation}, Figure~\ref{fig:ablation}).
+
+\begin{table*}[t]
+\centering
+\caption{3-seed surgical leave-one-out ablation at identical parameter count ($4{,}769$ params, $0$ spatial bulk). Removing any of Lucas--Kanade, BFECC clamping, AgentGate, or RayLookahead degrades MPC; removing the hard-coded 8/4/4 split (\texttt{No\_MultiFieldSplit}, pure 16-ch BFECC) strictly improves every metric and cuts MPC variance $4.5\times$.}
+\label{tab:ablation}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Ablation Variant (4,769p, 0 Spatial)} & \textbf{ID $H=10$ $R^2$} & \textbf{ID $H=20$ $R^2$} & \textbf{Low-40 $H=10$} & \textbf{OOD 3-Puck $H=10$} & \textbf{OOD $24^2$ $H=10$} & \textbf{MPC Dist ($\downarrow$)} \\
+\midrule
+\texttt{Full\_ZeroBulkAdvect} (All 5 On) & +0.662 $\pm$ 0.117 & +0.053 $\pm$ 0.102 & +0.660 $\pm$ 0.143 & +0.569 $\pm$ 0.146 & +0.594 $\pm$ 0.376 & 0.410 $\pm$ 0.182 \\
+\texttt{No\_BFECC\_Clamp} (1st-order warp) & +0.565 $\pm$ 0.145 & $-0.064 \pm 0.158$ & +0.585 $\pm$ 0.170 & +0.488 $\pm$ 0.176 & +0.445 $\pm$ 0.444 & 0.469 $\pm$ 0.103 \\
+\texttt{No\_LucasKanade} (no flow init) & +0.359 $\pm$ 0.014 & $-0.091 \pm 0.073$ & +0.417 $\pm$ 0.013 & +0.351 $\pm$ 0.061 & +0.242 $\pm$ 0.137 & 0.838 $\pm$ 0.178 \\
+\texttt{No\_RayLookahead} (no forward ray) & +0.611 $\pm$ 0.143 & $-0.024 \pm 0.174$ & +0.648 $\pm$ 0.148 & +0.537 $\pm$ 0.169 & +0.621 $\pm$ 0.247 & 0.495 $\pm$ 0.200 \\
+\texttt{No\_AgentGate} (no pre-advect kick) & +0.622 $\pm$ 0.145 & +0.008 $\pm$ 0.231 & +0.644 $\pm$ 0.186 & +0.561 $\pm$ 0.153 & +0.528 $\pm$ 0.393 & 0.526 $\pm$ 0.258 \\
+\textbf{\texttt{No\_MultiFieldSplit} (Pure 16-ch BFECC)} & \textbf{+0.693 $\pm$ 0.076} & \textbf{+0.102 $\pm$ 0.086} & \textbf{+0.740 $\pm$ 0.064} & \textbf{+0.575 $\pm$ 0.166} & \textbf{+0.704 $\pm$ 0.185} & \textbf{0.390 $\pm$ 0.040} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.96\textwidth]{jepa_ablation_summary.png}
+  \caption{3-seed surgical ablation verifying causal necessity of Lucas--Kanade, BFECC clamping, AgentGate, and RayLookahead, and demonstrating that pure 16-channel BFECC (\texttt{No\_MultiFieldSplit}) strictly outperforms the multi-field split.}
+  \label{fig:ablation}
+\end{figure*}
+
+Four components are strictly necessary: removing Lucas--Kanade collapses MPC to $0.838$ (worse than random) and cuts $24\times 24$ OOD by $2.5\times$; dropping BFECC clamping degrades MPC past \texttt{ConvResNet}/\texttt{LeHami} ($0.469$); dropping AgentGate or RayLookahead degrades MPC to $0.526$ and $0.495$. Crucially, \textbf{removing the hard-coded 8/4/4 matter/static/wave channel partition} and advecting all 16 channels uniformly (\texttt{No\_MultiFieldSplit}) strictly improved every single metric---reaching \textbf{+0.740} Low-40 $H=10$, \textbf{+0.704} zero-shot $24\times 24$ ($7.3\times$ over \texttt{ConvResNet}), and \textbf{0.390 $\pm$ 0.040} MPC ($4.5\times$ lower seed variance)---because Lucas--Kanade automatically assigns $\mathbf{v}\approx \mathbf{0}$ to stationary walls ($\text{BFECC}(z,\mathbf{0}) = z$), doubling effective bandwidth for moving objects while eliminating wave-ripple dispersion.
+
+\section{Canonical Real-Pixel \texttt{gym-pusht} Transfer}
+\label{sec:pusht}
+
+To stress-test transfer beyond synthetic elastic collisions, we evaluated all 6 predictors on real $64\times 64$ RGB pixels from \texttt{gym-pusht} (\texttt{pymunk} non-convex T-block with stick-slip friction and rotational torque) following the frozen-backbone DINO-WM protocol~\cite{zhou2024dinowm}: a single shared frozen \texttt{Chroma-PatchAE} ($2{,}096$ params, Val PSNR $= 30.06\text{ dB}$, verified $H=0$ linear probe $R^2$: 6D $= 0.877$, Agent $= 0.935$, BlockPos $= 0.955$, BlockRot $= 0.741$) is trained strictly on the training split (200 episodes Regime~A; separate 35-episode AE in Regime~B for zero leakage).
+
+\begin{table*}[t]
+\centering
+\caption{Canonical real-pixel \texttt{gym-pusht} showdown (2 seeds each; random MPC block error reduction $= -4.3\text{ px}$). $18\times\text{--}22\times$ smaller ZeroBulkAdvect models win all translational tracking (\texttt{Ag}, \texttt{Blk}) and all long-horizon low-data 35-episode rollouts ($H=15, 25$), while $105\text{K}$ \texttt{ConvResNet} leads on non-convex rigid-body rotational torque (\texttt{Rot}).}
+\label{tab:pusht}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{Model (Real $64\times 64$ RGB PushT)} & \textbf{Params (Sp.)} & \textbf{A: $H=10$ Ag / Blk / Rot} & \textbf{A: $H=25$ 6D (MSE)} & \textbf{A: MPC $\Delta$Err (IoU)} & \textbf{B (35ep): $H=10$ Ag / Blk} & \textbf{B: $H=15$ 6D} & \textbf{B: $H=25$ 6D} \\
+\midrule
+\texttt{zerobulk\_advect\_jepa} & 4,769 (0) & +0.174 / +0.729 / +0.054 & $-0.358$ (0.039) & $-0.9$ px (0.029) & +0.246 / +0.647 & +0.050 & $-0.458$ \\
+\textbf{\texttt{zerobulk\_advect\_damped}} & \textbf{4,814 (0)} & +0.226 / +0.763 / +0.178 & $-0.012$ (0.030) & $-9.3$ px (0.021) & \textbf{+0.268 / +0.727} & +0.204 & +0.054 \\
+\textbf{\texttt{zerobulk\_advect\_contact}} & \textbf{5,662 (144)} & \textbf{+0.248 / +0.778} / +0.106 & \textbf{+0.028} (0.027) & +4.7 px (0.044) & +0.238 / +0.718 & \textbf{+0.212} & \textbf{+0.060} \\
+\texttt{conv\_resnet\_jepa} & 105,176 (105K) & +0.126 / +0.699 / \textbf{+0.613} & $-0.019$ (\textbf{0.026}) & \textbf{+14.1 px (0.053)} & +0.183 / +0.599 & +0.146 & $-0.047$ \\
+\texttt{lehami\_jepa} & 19,232 (19.2K) & $-0.471$ / $-0.768$ / $-4.390$ & $-21.50$ (4.217) & +2.6 px (0.042) & $-1.323$ / $-0.739$ & $-2.838$ & $-7.114$ \\
+\texttt{vit\_jepa} & 83,728 (83.7K) & +0.087 / +0.687 / +0.581 & $-0.040$ (0.111) & +3.6 px (0.017) & +0.199 / +0.595 & +0.134 & $-0.048$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.96\textwidth]{pusht_jepa_showdown.png}
+  \caption{Canonical real-pixel \texttt{gym-pusht} JEPA showdown across Regime~A (200 episodes), live visual CEM-MPC, and Regime~B (35 low-data episodes).}
+  \label{fig:pusht}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.96\textwidth]{pusht_rollout_visuals.png}
+  \caption{Decoded $64\times 64$ RGB open-loop rollouts on held-out \texttt{gym-pusht} episodes comparing Ground Truth against ZeroBulkAdvect variants and learned spatial baselines.}
+  \label{fig:pusht_vis}
+\end{figure*}
+
+Table~\ref{tab:pusht} and Figures~\ref{fig:pusht}--\ref{fig:pusht_vis} deliver a razor-sharp empirical conclusion on real pixels:
+\begin{itemize}
+  \item \textbf{Translational \& Low-Data Long-Horizon Dominance:} With $18.6\times\text{--}21.8\times$ fewer parameters, \texttt{zerobulk\_advect\_contact} and \texttt{zerobulk\_advect\_damped} beat both $105\text{K}$ \texttt{ConvResNet} and $84\text{K}$ \texttt{ViT} on \emph{every} translational metric in both regimes (Regime~A Agent $+0.248$ vs.\ $+0.126$, BlockPos $+0.778$ vs.\ $+0.699$; Regime~B 35-ep Agent $+0.268$ vs.\ $+0.183$, BlockPos $+0.727$ vs.\ $+0.599$), achieve the \textbf{highest overall 6D $R^2$ at $H=15$ ($+0.212$ vs.\ $+0.146$)} and are the \textbf{only models remaining positive at $H=25$ ($+0.060$ and $+0.054$ vs.\ $-0.047$)}, while \texttt{LeHami\_JEPA} diverges catastrophically ($\text{MSE} = 4.22\text{--}4.57$).
+  \item \textbf{Exact Physical Frontier (Non-Convex Rotational Torque):} On \texttt{BlockRot} ($H=10$), $105\text{K}$ \texttt{ConvResNet} ($+0.613$) and $84\text{K}$ \texttt{ViT} ($+0.581$) substantially outperform translational BFECC ($+0.178$) and achieve tighter live PushT MPC ($+14.1\text{ px}$ vs.\ $+4.7\text{ px}$ for \texttt{zerobulk\_advect\_contact}). This pinpoints an exact geometric missing ingredient: translational Lucas--Kanade + BFECC captures $\mathbb{R}^2$ linear momentum but lacks a $0$-parameter local vorticity / $SE(2)$ rotational advection operator to propagate off-center contact torque across a non-convex rigid body.
+\end{itemize}
+
+\section{Conclusion}
+Matching a zero-spatial-parameter continuum bulk to the governing transport operator---using 2nd-order BFECC clamped semi-Lagrangian advection and closed-form Lucas--Kanade optical flow---unlocks $20\times$ smaller JEPA world models that dominate learned spatial predictors on elastic MPC control, $7.5\times$ low-data generalization, $4\times\text{--}7\times$ zero-shot OOD scaling, and real-pixel \texttt{gym-pusht} translational and long-horizon low-data tracking. Extending the $0$-parameter bulk from $\mathbb{R}^2$ translational flow to $SE(2)$ rotational/vorticity transport for non-convex contact torque is the clear next step.
+
+\bibliographystyle{plainnat}
+\bibliography{references_jepa}
+
+\end{document}

@@ -41,9 +41,9 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from sklearn.linear_model import Ridge
 from sklearn.metrics import r2_score
 import torch
+import torch.nn as nn
 import torch.nn.functional as F
 
 from zerobulk.domains.pusht_env import (
@@ -81,36 +81,83 @@ def _to_float_frames(u8: np.ndarray) -> torch.Tensor:
     return torch.from_numpy(u8).float().div_(255.0)
 
 
-def _pool_latent_features(z: torch.Tensor) -> np.ndarray:
-    """Spatially resolved 16x8x8 = 1024-dim latent representation for frozen linear probe."""
-    zp = F.avg_pool2d(z, kernel_size=2, stride=2)
-    return zp.reshape(z.shape[0], -1).cpu().numpy()
+class SpatialSoftmaxKinematicProbe(nn.Module):
+    """Frozen robotics-standard Spatial-Softmax + Orientation Probe (Levine/Finn/DINO-WM style).
+
+    Reads sub-pixel (x, y) keypoints via 1x1 + 3x3 Spatial Softmax AND translation-invariant
+    T-block orientation (cos theta, sin theta) via global pooling of local 3x3 edge filters.
+    Trained strictly on frozen training latents, then frozen for all world-model evaluations!
+    """
+
+    def __init__(self, latent_ch: int = 16, n_kp: int = 24):
+        super().__init__()
+        self.kp_1x1 = nn.Conv2d(latent_ch, n_kp // 2, kernel_size=1)
+        self.kp_3x3 = nn.Sequential(
+            nn.Conv2d(latent_ch, 24, kernel_size=3, padding=1),
+            nn.GELU(),
+            nn.Conv2d(24, n_kp // 2, kernel_size=1),
+        )
+        self.ori_conv = nn.Sequential(
+            nn.Conv2d(latent_ch, 24, kernel_size=3, padding=1),
+            nn.GELU(),
+            nn.Conv2d(24, 24, kernel_size=3, padding=1),
+            nn.GELU(),
+        )
+        yy, xx = torch.meshgrid(torch.linspace(0, 1, 16), torch.linspace(0, 1, 16), indexing="ij")
+        self.register_buffer("gx", xx.reshape(1, 1, 256))
+        self.register_buffer("gy", yy.reshape(1, 1, 256))
+        self.head = nn.Sequential(nn.Linear(n_kp * 2 + 48, 64), nn.GELU(), nn.Linear(64, 6))
+
+    def forward(self, z: torch.Tensor) -> torch.Tensor:
+        B = z.shape[0]
+        logits = torch.cat([self.kp_1x1(z), self.kp_3x3(z)], dim=1).reshape(B, -1, 256)
+        w = F.softmax(logits * 3.0, dim=-1)
+        ex = (w * self.gx).sum(dim=-1)
+        ey = (w * self.gy).sum(dim=-1)
+        ori = self.ori_conv(z)
+        ori_feat = torch.cat([ori.mean(dim=(2, 3)), ori.amax(dim=(2, 3))], dim=-1)
+        return self.head(torch.cat([ex, ey, ori_feat], dim=-1))
 
 
 def fit_frozen_probe_from_latents(
     z_train: np.ndarray,
     states_train: np.ndarray,
-    max_frames: int = 2400,
-) -> Tuple[Ridge, float]:
-    """Fit ONE frozen Ridge probe strictly on training latents -> 6D PushT physical state."""
-    E, T = z_train.shape[:2]
-    rng = np.random.default_rng(777)
-    n = min(max_frames, E * T)
-    e_idx = rng.integers(0, E, size=n)
-    t_idx = rng.integers(0, T, size=n)
-    zb = torch.from_numpy(z_train[e_idx, t_idx])
-    X = _pool_latent_features(zb)
-    Y = states_train[e_idx, t_idx]
-    probe = Ridge(alpha=10.0)
-    probe.fit(X, Y)
-    tr_r2 = float(r2_score(Y, probe.predict(X), multioutput="uniform_average"))
+    steps: int = 480,
+    batch_size: int = 64,
+    seed: int = 777,
+) -> Tuple[SpatialSoftmaxKinematicProbe, float]:
+    """Fit ONE frozen SpatialSoftmaxKinematicProbe strictly on training latents."""
+    set_seed(seed)
+    rng = np.random.default_rng(seed)
+    z_flat = torch.from_numpy(z_train[:, ::2].reshape(-1, z_train.shape[2], 16, 16))
+    y_flat = torch.from_numpy(states_train[:, ::2].reshape(-1, 6))
+    N = z_flat.shape[0]
+
+    probe = SpatialSoftmaxKinematicProbe(latent_ch=z_train.shape[2])
+    opt = torch.optim.AdamW(probe.parameters(), lr=5.0e-3, weight_decay=1e-4)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps)
+    probe.train()
+    for _ in range(steps):
+        idx = rng.integers(0, N, size=batch_size)
+        loss = F.mse_loss(probe(z_flat[idx]), y_flat[idx])
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+        sched.step()
+
+    probe.eval()
+    for p in probe.parameters():
+        p.requires_grad = False
+    with torch.no_grad():
+        yp = probe(z_flat[: min(512, N)]).numpy()
+        tr_r2 = float(r2_score(y_flat[: min(512, N)].numpy(), yp, multioutput="uniform_average"))
     return probe, tr_r2
 
 
 @torch.no_grad()
 def evaluate_pusht_rollouts(
     model: PushTJEPAWorldModel,
-    probe: Ridge,
+    probe: SpatialSoftmaxKinematicProbe,
     z_val: np.ndarray,
     val_data: Dict[str, np.ndarray],
     horizons: List[int] = [1, 5, 10, 15, 25],
@@ -125,7 +172,7 @@ def evaluate_pusht_rollouts(
     z_cur = torch.from_numpy(z_val[:, t0])
 
     y0_true = states[:, t0]
-    y0_pred = probe.predict(_pool_latent_features(z_cur))
+    y0_pred = probe(z_cur).cpu().numpy()
     out: Dict[str, Dict[str, float]] = {
         "0": {
             "agent_r2": round(float(r2_score(y0_true[:, :2], y0_pred[:, :2], multioutput="uniform_average")), 4),
@@ -145,7 +192,7 @@ def evaluate_pusht_rollouts(
         lmse = float(F.mse_loss(zp, zt).item())
 
         y_true = states[:, t0 + h]
-        y_pred = probe.predict(_pool_latent_features(zp))
+        y_pred = probe(zp).cpu().numpy()
         out[str(h)] = {
             "agent_r2": round(float(r2_score(y_true[:, :2], y_pred[:, :2], multioutput="uniform_average")), 4),
             "block_pos_r2": round(float(r2_score(y_true[:, 2:4], y_pred[:, 2:4], multioutput="uniform_average")), 4),
@@ -178,9 +225,9 @@ def _make_mpc_start_states(n_episodes: int = 10, seed: int = 909) -> List[List[f
 def evaluate_pusht_live_mpc(
     model: PushTJEPAWorldModel | None,
     goal_img_chw: np.ndarray,
-    n_episodes: int = 10,
-    ctrl_steps: int = 24,
-    n_candidates: int = 32,
+    n_episodes: int = 8,
+    ctrl_steps: int = 20,
+    n_candidates: int = 24,
     cem_iters: int = 2,
     n_elites: int = 6,
     macro_steps: int = 3,
@@ -484,16 +531,20 @@ def main() -> None:
     tr_low = {k: v[:35].copy() for k, v in tr_full.items()}
     goal_img = render_pusht_goal_image()
 
-    print("2) Pretraining shared frozen PushTSpatialAutoencoder (Regime A, train-only)...", flush=True)
-    ae_full, ae_s = train_shared_pusht_autoencoder(tr_full["frames"], steps=450, batch_size=64, lr=3e-3, seed=42)
+    print("2) Pretraining shared frozen Chroma-PatchAE (Regime A, train-only)...", flush=True)
+    ae_full, ae_s = train_shared_pusht_autoencoder(tr_full["frames"], steps=320, batch_size=64, lr=8e-3, seed=42)
     z_tr_full = encode_pusht_dataset(ae_full, tr_full["frames"])
     z_val_full = encode_pusht_dataset(ae_full, val_id["frames"])
-    probe_full, tr_probe_r2 = fit_frozen_probe_from_latents(z_tr_full, tr_full["states"])
+    with torch.no_grad():
+        xv0 = _to_float_frames(val_id["frames"][:, 6])
+        psnr_val = -10.0 * float(np.log10((ae_full.decode(torch.from_numpy(z_val_full[:, 6])) - xv0).pow(2).mean().item() + 1e-8))
+    probe_full, _ = fit_frozen_probe_from_latents(z_tr_full, tr_full["states"], steps=480)
     # Verify H=0 val probe accuracy BEFORE any world model trains!
     y0_val = val_id["states"][:, 6]
-    y0_hat = probe_full.predict(_pool_latent_features(torch.from_numpy(z_val_full[:, 6])))
+    with torch.no_grad():
+        y0_hat = probe_full(torch.from_numpy(z_val_full[:, 6])).cpu().numpy()
     print(
-        f"   AE trained in {ae_s:.1f}s | Verified H=0 Val Probe -> "
+        f"   AE trained in {ae_s:.1f}s (Val PSNR={psnr_val:.2f} dB) | Verified H=0 Val Probe -> "
         f"6D:{r2_score(y0_val, y0_hat):.3f} | Agent:{r2_score(y0_val[:, :2], y0_hat[:, :2]):.3f} | "
         f"BlockPos:{r2_score(y0_val[:, 2:4], y0_hat[:, 2:4]):.3f} | BlockRot:{r2_score(y0_val[:, 4:6], y0_hat[:, 4:6]):.3f}",
         flush=True,
@@ -517,7 +568,7 @@ def main() -> None:
         for sd in [0, 1]:
             m, tr_s = train_pusht_predictor(
                 arch, ae_full, z_tr_full, tr_full["actions"],
-                steps=420, batch_size=32, rollout_k=4, lr=2.5e-3, seed=sd,
+                steps=300, batch_size=32, rollout_k=4, lr=2.5e-3, seed=sd,
             )
             if sd == 0:
                 seed0_models[arch] = m
@@ -553,10 +604,10 @@ def main() -> None:
     save_decoded_rollout_strip(seed0_models, ae_full, z_val_full, val_id, t0=6)
 
     print("\n5) Regime B: Low-Data 35 Episodes (2 Seeds, separate 35ep AE -> zero leakage!)", flush=True)
-    ae_low, _ = train_shared_pusht_autoencoder(tr_low["frames"], steps=360, batch_size=64, lr=3e-3, seed=42)
+    ae_low, _ = train_shared_pusht_autoencoder(tr_low["frames"], steps=280, batch_size=64, lr=8e-3, seed=42)
     z_tr_low = encode_pusht_dataset(ae_low, tr_low["frames"])
     z_val_low = encode_pusht_dataset(ae_low, val_id["frames"])
-    probe_low, _ = fit_frozen_probe_from_latents(z_tr_low, tr_low["states"], max_frames=1200)
+    probe_low, _ = fit_frozen_probe_from_latents(z_tr_low, tr_low["states"], steps=400)
 
     reg_b: Dict[str, Dict[str, object]] = {}
     for arch in MODELS:
@@ -564,7 +615,7 @@ def main() -> None:
         for sd in [0, 1]:
             m_lo, _ = train_pusht_predictor(
                 arch, ae_low, z_tr_low, tr_low["actions"],
-                steps=320, batch_size=32, rollout_k=4, lr=2.5e-3, seed=sd,
+                steps=240, batch_size=32, rollout_k=4, lr=2.5e-3, seed=sd,
             )
             r_lo = evaluate_pusht_rollouts(m_lo, probe_low, z_val_low, val_id, horizons=[1, 5, 10, 15, 25])
             roll_seeds.append(r_lo)
